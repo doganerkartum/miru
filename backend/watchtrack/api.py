@@ -1,0 +1,504 @@
+from collections import Counter, defaultdict
+from datetime import date, datetime, timedelta, timezone
+
+from flask import Blueprint, current_app, jsonify, request
+from sqlalchemy import func, or_
+from sqlalchemy.orm import selectinload
+
+from .extensions import db
+from .models import Episode, EpisodeProgress, Media, Season, User, WatchEntry
+from .seed import seed_database
+from .serializers import media_card, media_detail
+from .services import get_external_media, search_catalog
+from .utils import VALID_MEDIA_TYPES, VALID_STATUSES, clamp_rating, iso, parse_date
+
+api_bp = Blueprint("api", __name__)
+
+
+def _user():
+    user = User.query.order_by(User.id).first()
+    if not user:
+        db.create_all()
+        seed_database()
+        user = User.query.order_by(User.id).first()
+    return user
+
+
+def _entry_or_404(media_id):
+    entry = (
+        WatchEntry.query.options(
+            selectinload(WatchEntry.media).selectinload(Media.seasons).selectinload(Season.episodes).selectinload(Episode.progress)
+        )
+        .filter_by(user_id=_user().id, media_id=media_id)
+        .first()
+    )
+    if not entry:
+        return None, (jsonify({"error": "İçerik izleme listenizde bulunamadı."}), 404)
+    return entry, None
+
+
+@api_bp.get("/health")
+def health():
+    return jsonify({"status": "ok", "app": "WatchTrack"})
+
+
+@api_bp.get("/meta")
+def meta():
+    return jsonify(
+        {
+            "tmdb_configured": bool(current_app.config.get("TMDB_API_KEY")),
+            "statuses": ["watching", "watchlist", "completed", "dropped", "rewatching"],
+            "media_types": ["movie", "tv", "anime"],
+        }
+    )
+
+
+@api_bp.get("/library")
+def library():
+    user = _user()
+    page = max(request.args.get("page", 1, type=int), 1)
+    per_page = min(max(request.args.get("per_page", 48, type=int), 1), 60)
+    query = WatchEntry.query.options(selectinload(WatchEntry.media)).filter_by(user_id=user.id)
+    joined_media = False
+    status = request.args.get("status")
+    media_type = request.args.get("type")
+    search = request.args.get("q", "").strip()
+    if status and status != "all":
+        if status == "current":
+            query = query.filter(WatchEntry.status.in_(["watching", "rewatching"]))
+        else:
+            query = query.filter(WatchEntry.status == status)
+    if media_type and media_type != "all":
+        query = query.join(WatchEntry.media).filter(Media.media_type == media_type)
+        joined_media = True
+    if search:
+        if not joined_media:
+            query = query.join(WatchEntry.media)
+        query = query.filter(or_(Media.title.ilike(f"%{search}%"), Media.original_title.ilike(f"%{search}%")))
+    total = query.order_by(None).count()
+    entries = (
+        query.order_by(WatchEntry.updated_at.desc(), WatchEntry.id.desc())
+        .offset((page - 1) * per_page)
+        .limit(per_page)
+        .all()
+    )
+    media_ids = [entry.media_id for entry in entries]
+    watched_counts = {}
+    episode_counts = {}
+    if media_ids:
+        watched_counts = dict(
+            db.session.query(Season.media_id, func.count(EpisodeProgress.id))
+            .select_from(EpisodeProgress)
+            .join(Episode, EpisodeProgress.episode_id == Episode.id)
+            .join(Season, Episode.season_id == Season.id)
+            .filter(
+                EpisodeProgress.user_id == user.id,
+                EpisodeProgress.watched.is_(True),
+                Season.media_id.in_(media_ids),
+            )
+            .group_by(Season.media_id)
+            .all()
+        )
+        missing_totals = [entry.media_id for entry in entries if not entry.media.total_episodes]
+        if missing_totals:
+            episode_counts = dict(
+                db.session.query(Season.media_id, func.count(Episode.id))
+                .select_from(Episode)
+                .join(Season, Episode.season_id == Season.id)
+                .filter(Season.media_id.in_(missing_totals))
+                .group_by(Season.media_id)
+                .all()
+            )
+    counts = dict(
+        db.session.query(WatchEntry.status, func.count(WatchEntry.id))
+        .filter_by(user_id=user.id)
+        .group_by(WatchEntry.status)
+        .all()
+    )
+    items = [
+        media_card(
+            entry,
+            user.id,
+            watched_count=watched_counts.get(entry.media_id, 0),
+            total_count=entry.media.total_episodes or episode_counts.get(entry.media_id, 0),
+        )
+        for entry in entries
+    ]
+    return jsonify(
+        {
+            "items": items,
+            "counts": counts,
+            "total": total,
+            "page": page,
+            "per_page": per_page,
+            "has_more": page * per_page < total,
+        }
+    )
+
+
+@api_bp.get("/library/<int:media_id>")
+def library_detail(media_id):
+    entry, error = _entry_or_404(media_id)
+    if error:
+        return error
+    return jsonify(media_detail(entry, _user().id))
+
+
+@api_bp.post("/library")
+def add_to_library():
+    payload = request.get_json(silent=True) or {}
+    source = payload.get("source")
+    external_id = str(payload.get("external_id", ""))
+    media_type = payload.get("media_type")
+    status = payload.get("status", "watchlist")
+    if not source or not external_id or media_type not in VALID_MEDIA_TYPES or status not in VALID_STATUSES:
+        return jsonify({"error": "Kaynak, içerik kimliği, tür ve geçerli bir durum gereklidir."}), 400
+
+    user = _user()
+    media = Media.query.filter_by(source=source, external_id=external_id, media_type=media_type).first()
+    if media:
+        entry = WatchEntry.query.filter_by(user_id=user.id, media_id=media.id).first()
+        if entry:
+            entry.status = status
+            _apply_status_dates(entry, status)
+            if status == "completed":
+                _mark_all_episodes_watched(entry, user.id)
+            db.session.commit()
+            return jsonify(media_card(entry, user.id))
+    else:
+        try:
+            details = get_external_media(source, external_id, media_type)
+        except (ValueError, RuntimeError) as exc:
+            return jsonify({"error": str(exc)}), 502
+        media = _store_external_media(details)
+
+    entry = WatchEntry(user=user, media=media, status=status)
+    _apply_status_dates(entry, status)
+    db.session.add(entry)
+    if status == "completed":
+        _mark_all_episodes_watched(entry, user.id)
+    db.session.commit()
+    return jsonify(media_card(entry, user.id)), 201
+
+
+@api_bp.patch("/library/<int:media_id>")
+def update_library(media_id):
+    entry, error = _entry_or_404(media_id)
+    if error:
+        return error
+    payload = request.get_json(silent=True) or {}
+    try:
+        if "status" in payload:
+            if payload["status"] not in VALID_STATUSES:
+                return jsonify({"error": "Geçersiz izleme durumu."}), 400
+            entry.status = payload["status"]
+            _apply_status_dates(entry, entry.status)
+            if entry.status == "completed":
+                _mark_all_episodes_watched(entry, entry.user_id)
+        if "rating" in payload:
+            entry.rating = clamp_rating(payload["rating"])
+        if "review" in payload:
+            entry.review = str(payload["review"] or "")[:5000]
+        if "started_at" in payload:
+            entry.started_at = parse_date(payload["started_at"])
+        if "completed_at" in payload:
+            entry.completed_at = parse_date(payload["completed_at"])
+        if "watched_at" in payload:
+            entry.watched_at = parse_date(payload["watched_at"])
+        if "rewatch_count" in payload:
+            entry.rewatch_count = max(0, int(payload["rewatch_count"]))
+    except (TypeError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    db.session.commit()
+    return jsonify(media_detail(entry, _user().id))
+
+
+@api_bp.delete("/library/<int:media_id>")
+def remove_from_library(media_id):
+    entry, error = _entry_or_404(media_id)
+    if error:
+        return error
+    db.session.delete(entry)
+    db.session.commit()
+    return "", 204
+
+
+@api_bp.patch("/episodes/<int:episode_id>/progress")
+def update_episode_progress(episode_id):
+    user = _user()
+    episode = db.session.get(Episode, episode_id)
+    if not episode:
+        return jsonify({"error": "Bölüm bulunamadı."}), 404
+    entry = WatchEntry.query.filter_by(user_id=user.id, media_id=episode.season.media_id).first()
+    if not entry:
+        return jsonify({"error": "Bu içerik izleme listenizde değil."}), 404
+    payload = request.get_json(silent=True) or {}
+    progress = EpisodeProgress.query.filter_by(user_id=user.id, episode_id=episode.id).first()
+    if not progress:
+        progress = EpisodeProgress(user=user, episode=episode)
+        db.session.add(progress)
+    watched_changed = "watched" in payload
+    try:
+        if "watched" in payload:
+            progress.watched = bool(payload["watched"])
+            progress.watched_at = datetime.now(timezone.utc) if progress.watched else None
+        if "rating" in payload:
+            progress.rating = clamp_rating(payload["rating"])
+        if "note" in payload:
+            progress.note = str(payload["note"] or "")[:2000]
+    except (TypeError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    db.session.flush()
+    if watched_changed:
+        _sync_status_from_episode_progress(entry, user.id)
+    db.session.commit()
+    refreshed, _ = _entry_or_404(entry.media_id)
+    return jsonify(media_detail(refreshed, user.id))
+
+
+@api_bp.post("/library/<int:media_id>/episodes/bulk")
+def bulk_episode_progress(media_id):
+    entry, error = _entry_or_404(media_id)
+    if error:
+        return error
+    payload = request.get_json(silent=True) or {}
+    watched = bool(payload.get("watched", True))
+    season_number = payload.get("season_number")
+    today = date.today()
+    episodes = [
+        episode
+        for season in entry.media.seasons
+        if season_number is None or season.season_number == int(season_number)
+        for episode in season.episodes
+        if not episode.air_date or episode.air_date <= today
+    ]
+    user = _user()
+    existing = {progress.episode_id: progress for progress in EpisodeProgress.query.filter_by(user_id=user.id).filter(EpisodeProgress.episode_id.in_([ep.id for ep in episodes])).all()} if episodes else {}
+    for episode in episodes:
+        progress = existing.get(episode.id) or EpisodeProgress(user=user, episode=episode)
+        progress.watched = watched
+        progress.watched_at = datetime.now(timezone.utc) if watched else None
+        db.session.add(progress)
+    db.session.flush()
+    _sync_status_from_episode_progress(entry, user.id)
+    db.session.commit()
+    refreshed, _ = _entry_or_404(media_id)
+    return jsonify(media_detail(refreshed, user.id))
+
+
+@api_bp.get("/search")
+def search():
+    query = request.args.get("q", "").strip()
+    media_type = request.args.get("type", "all")
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        page = 1
+    if len(query) < 2:
+        return jsonify({"results": [], "warnings": [], "query": query})
+    if media_type not in VALID_MEDIA_TYPES | {"all"}:
+        return jsonify({"error": "Geçersiz içerik türü."}), 400
+    results, warnings = search_catalog(query, media_type, page)
+    if not current_app.config.get("TMDB_API_KEY") and media_type in {"all", "movie", "tv"}:
+        local_query = Media.query.filter(
+            or_(Media.title.ilike(f"%{query}%"), Media.original_title.ilike(f"%{query}%")),
+            Media.media_type.in_([media_type] if media_type != "all" else ["movie", "tv"]),
+        ).all()
+        results.extend([_local_search_result(media) for media in local_query])
+    library_keys = {(entry.media.source, entry.media.external_id, entry.media.media_type): entry.media.id for entry in WatchEntry.query.options(selectinload(WatchEntry.media)).filter_by(user_id=_user().id).all()}
+    seen = set()
+    unique = []
+    for item in results:
+        key = (item["source"], str(item["external_id"]), item["media_type"])
+        if key in seen:
+            continue
+        seen.add(key)
+        item["in_library"] = key in library_keys
+        item["library_id"] = library_keys.get(key)
+        unique.append(item)
+    return jsonify({"results": unique, "warnings": warnings, "query": query})
+
+
+@api_bp.get("/upcoming")
+def upcoming():
+    user = _user()
+    today = date.today()
+    days = min(max(request.args.get("days", 120, type=int), 1), 365)
+    rows = (
+        db.session.query(
+            Media.id,
+            Media.title,
+            Media.poster_url,
+            Media.media_type,
+            Season.season_number,
+            Episode.episode_number,
+            Episode.name,
+            Episode.air_date,
+        )
+        .select_from(Episode)
+        .join(Season, Episode.season_id == Season.id)
+        .join(Media, Season.media_id == Media.id)
+        .join(WatchEntry, WatchEntry.media_id == Media.id)
+        .filter(
+            WatchEntry.user_id == user.id,
+            WatchEntry.status.in_(["watching", "watchlist", "rewatching"]),
+            Episode.air_date >= today,
+            Episode.air_date <= today + timedelta(days=days),
+        )
+        .order_by(Episode.air_date, Media.title, Season.season_number, Episode.episode_number)
+        .all()
+    )
+    items = [
+        {
+            "media_id": row.id,
+            "title": row.title,
+            "poster_url": row.poster_url,
+            "media_type": row.media_type,
+            "season_number": row.season_number,
+            "episode_number": row.episode_number,
+            "episode_name": row.name,
+            "air_date": iso(row.air_date),
+        }
+        for row in rows
+    ]
+    return jsonify({"items": items, "total": len(items)})
+
+
+@api_bp.get("/stats")
+def stats():
+    user = _user()
+    entries = WatchEntry.query.options(selectinload(WatchEntry.media)).filter_by(user_id=user.id).all()
+    total_movies = sum(1 for entry in entries if entry.media.media_type == "movie" and entry.status == "completed")
+    total_minutes = sum((entry.media.runtime_minutes or 0) for entry in entries if entry.media.media_type == "movie" and entry.status == "completed")
+    genres = Counter()
+    years = defaultdict(lambda: {"movies": 0, "episodes": 0, "minutes": 0})
+    ratings = []
+    for entry in entries:
+        if entry.status in {"watching", "completed", "rewatching"}:
+            genres.update(entry.media.genres or [])
+        if entry.rating is not None:
+            ratings.append(entry.rating)
+        if entry.media.media_type == "movie" and entry.status == "completed" and entry.watched_at:
+            years[str(entry.watched_at.year)]["movies"] += 1
+            years[str(entry.watched_at.year)]["minutes"] += entry.media.runtime_minutes or 0
+    watched_episodes = (
+        db.session.query(EpisodeProgress.watched_at, Episode.runtime_minutes, Media.episode_runtime)
+        .select_from(EpisodeProgress)
+        .join(Episode, EpisodeProgress.episode_id == Episode.id)
+        .join(Season, Episode.season_id == Season.id)
+        .join(Media, Season.media_id == Media.id)
+        .filter(EpisodeProgress.user_id == user.id, EpisodeProgress.watched.is_(True))
+        .all()
+    )
+    for watched_at, episode_runtime, media_runtime in watched_episodes:
+        minutes = episode_runtime or media_runtime or 0
+        total_minutes += minutes
+        watched_date = watched_at.date() if watched_at else None
+        if watched_date:
+            years[str(watched_date.year)]["episodes"] += 1
+            years[str(watched_date.year)]["minutes"] += minutes
+    return jsonify(
+        {
+            "total_episodes": len(watched_episodes),
+            "total_movies": total_movies,
+            "total_minutes": total_minutes,
+            "total_hours": round(total_minutes / 60, 1),
+            "library_size": len(entries),
+            "average_rating": round(sum(ratings) / len(ratings), 1) if ratings else None,
+            "top_genre": genres.most_common(1)[0][0] if genres else None,
+            "genres": [{"name": name, "count": count} for name, count in genres.most_common(8)],
+            "years": [{"year": year, **data} for year, data in sorted(years.items())],
+            "status_counts": dict(Counter(entry.status for entry in entries)),
+            "type_counts": dict(Counter(entry.media.media_type for entry in entries)),
+        }
+    )
+
+
+def _apply_status_dates(entry, status):
+    today = date.today()
+    if status in {"watching", "rewatching"} and not entry.started_at:
+        entry.started_at = today
+    if status == "completed":
+        entry.completed_at = entry.completed_at or today
+        if entry.media and entry.media.media_type == "movie":
+            entry.watched_at = entry.watched_at or today
+
+
+def _sync_status_from_episode_progress(entry, user_id):
+    """Bölümlerin tamamı işaretlendiğinde dizi durumunu otomatik eşitler."""
+    if entry.media.media_type == "movie" or entry.status == "dropped":
+        return
+    total = (
+        db.session.query(func.count(Episode.id))
+        .select_from(Episode)
+        .join(Season, Episode.season_id == Season.id)
+        .filter(Season.media_id == entry.media_id)
+        .scalar()
+        or 0
+    )
+    watched = (
+        db.session.query(func.count(EpisodeProgress.id))
+        .select_from(EpisodeProgress)
+        .join(Episode, EpisodeProgress.episode_id == Episode.id)
+        .join(Season, Episode.season_id == Season.id)
+        .filter(
+            EpisodeProgress.user_id == user_id,
+            EpisodeProgress.watched.is_(True),
+            Season.media_id == entry.media_id,
+        )
+        .scalar()
+        or 0
+    )
+    if total and watched >= total:
+        entry.status = "completed"
+        entry.completed_at = entry.completed_at or date.today()
+    elif entry.status == "completed" and watched < total:
+        entry.status = "watching"
+        entry.completed_at = None
+
+
+def _mark_all_episodes_watched(entry, user_id):
+    """Bir dizi/anime tamamlandığında bilinen bütün bölümlerini izlendi yapar."""
+    if entry.media.media_type == "movie":
+        return
+    watched_at = datetime.now(timezone.utc)
+    for season in entry.media.seasons:
+        for episode in season.episodes:
+            progress = next((item for item in episode.progress if item.user_id == user_id), None)
+            if not progress:
+                progress = EpisodeProgress(user_id=user_id, episode=episode)
+                db.session.add(progress)
+            progress.watched = True
+            progress.watched_at = progress.watched_at or watched_at
+
+
+def _store_external_media(details):
+    fields = {key: details.get(key) for key in [
+        "source", "external_id", "media_type", "title", "original_title", "overview", "poster_url",
+        "backdrop_url", "release_date", "end_date", "runtime_minutes", "episode_runtime", "genres",
+        "external_status", "vote_average", "total_seasons", "total_episodes"
+    ]}
+    media = Media(**fields)
+    for season_data in details.get("seasons", []):
+        season = Season(**{key: season_data.get(key) for key in ["season_number", "name", "overview", "air_date", "poster_url"]})
+        for episode_data in season_data.get("episodes", []):
+            season.episodes.append(Episode(**{key: episode_data.get(key) for key in ["external_id", "episode_number", "name", "overview", "air_date", "runtime_minutes", "still_url"]}))
+        media.seasons.append(season)
+    db.session.add(media)
+    db.session.flush()
+    return media
+
+
+def _local_search_result(media):
+    return {
+        "source": media.source,
+        "external_id": media.external_id,
+        "media_type": media.media_type,
+        "title": media.title,
+        "original_title": media.original_title,
+        "overview": media.overview or "",
+        "poster_url": media.poster_url,
+        "backdrop_url": media.backdrop_url,
+        "release_date": iso(media.release_date),
+        "vote_average": media.vote_average,
+    }
