@@ -11,7 +11,7 @@ WatchTrack; dizi, film ve animeleri tek kişisel arşivde tutan, bölüm ilerlem
 - Film puanı, izleme tarihi, tekrar izleme sayısı ve yorum
 - Takip edilen yapımlar için gelecekteki bölümler takvimi
 - Bölüm/film sayısı, toplam süre, tür dağılımı ve yıllık aktivite grafikleri
-- Koyu/açık tema ve telefon, tablet, masaüstü uyumlu arayüz
+- Kalıcı Türkçe/İngilizce dil seçeneği, koyu/açık tema ve telefon, tablet, masaüstü uyumlu arayüz
 - Tek kullanıcıyla hazır; tüm kullanıcı verileri ilişkisel olduğu için ileride çoklu kullanıcıya genişletilebilir
 
 ## Hızlı kurulum (Windows / PowerShell)

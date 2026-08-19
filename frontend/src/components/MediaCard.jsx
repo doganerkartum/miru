@@ -1,14 +1,15 @@
 import { Check, Clock3, Play, Star } from 'lucide-react'
 import { Link } from '../router'
-import { STATUS_LABELS, TYPE_LABELS } from '../constants'
+import { useI18n } from '../i18n'
 import Poster from './Poster'
 
 export default function MediaCard({ item, onStatus }) {
+  const { statusLabels, typeLabels, t } = useI18n()
   return (
     <article className="media-card">
-      <Link to={`/library/${item.id}`} className="poster-link" aria-label={`${item.title} detayları`}>
+      <Link to={`/library/${item.id}`} className="poster-link" aria-label={t('card.details', { title: item.title })}>
         <Poster src={item.poster_url} alt={item.title} className="media-poster" />
-        <span className={`type-pill ${item.media_type}`}>{TYPE_LABELS[item.media_type]}</span>
+        <span className={`type-pill ${item.media_type}`}>{typeLabels[item.media_type]}</span>
         {item.watch.rating && <span className="rating-pill"><Star size={13} fill="currentColor" /> {item.watch.rating}</span>}
         <div className="poster-overlay"><Play size={22} fill="currentColor" /></div>
       </Link>
@@ -19,18 +20,18 @@ export default function MediaCard({ item, onStatus }) {
           <span>•</span>
           <span className={`status-text ${item.watch.status}`}>
             {item.watch.status === 'completed' ? <Check size={13} /> : <Clock3 size={13} />}
-            {STATUS_LABELS[item.watch.status]}
+            {statusLabels[item.watch.status]}
           </span>
         </div>
         {item.media_type !== 'movie' && (
-          <div className="progress-wrap" title={`${item.watched_episodes}/${item.total_episodes} bölüm`}>
-            <div className="progress-label"><span>{item.watched_episodes} / {item.total_episodes} bölüm</span><strong>%{item.progress_percent}</strong></div>
+          <div className="progress-wrap" title={t('card.episodes', { watched: item.watched_episodes, total: item.total_episodes })}>
+            <div className="progress-label"><span>{t('card.episodes', { watched: item.watched_episodes, total: item.total_episodes })}</span><strong>%{item.progress_percent}</strong></div>
             <div className="progress-track"><span style={{ width: `${item.progress_percent}%` }} /></div>
           </div>
         )}
         {onStatus && (
-          <select className="card-status" value={item.watch.status} onChange={(event) => onStatus(item.id, event.target.value)} aria-label={`${item.title} durumunu değiştir`}>
-            {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          <select className="card-status" value={item.watch.status} onChange={(event) => onStatus(item.id, event.target.value)} aria-label={t('card.changeStatus', { title: item.title })}>
+            {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         )}
       </div>
