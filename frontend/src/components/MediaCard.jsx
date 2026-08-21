@@ -1,10 +1,20 @@
-import { Check, Clock3, Play, Star } from 'lucide-react'
+import { Check, CheckCircle2, Clock3, LoaderCircle, Play, Star } from 'lucide-react'
+import { useState } from 'react'
 import { Link } from '../router'
 import { useI18n } from '../i18n'
 import Poster from './Poster'
 
-export default function MediaCard({ item, onStatus }) {
+export default function MediaCard({ item, onStatus, onWatchNext }) {
   const { statusLabels, typeLabels, t } = useI18n()
+  const [markingNext, setMarkingNext] = useState(false)
+  const nextEpisode = item.next_episode
+
+  const markNextWatched = async () => {
+    setMarkingNext(true)
+    try { await onWatchNext(item) }
+    finally { setMarkingNext(false) }
+  }
+
   return (
     <article className="media-card">
       <Link to={`/library/${item.id}`} className="poster-link" aria-label={t('card.details', { title: item.title })}>
@@ -28,6 +38,18 @@ export default function MediaCard({ item, onStatus }) {
             <div className="progress-label"><span>{t('card.episodes', { watched: item.watched_episodes, total: item.total_episodes })}</span><strong>%{item.progress_percent}</strong></div>
             <div className="progress-track"><span style={{ width: `${item.progress_percent}%` }} /></div>
           </div>
+        )}
+        {onWatchNext && nextEpisode && (
+          <button
+            className="next-episode-button"
+            disabled={markingNext}
+            onClick={markNextWatched}
+            title={nextEpisode.name}
+            aria-label={t('card.nextEpisodeAria', { title: item.title, season: nextEpisode.season_number, episode: nextEpisode.episode_number })}
+          >
+            {markingNext ? <LoaderCircle className="spin" size={17} /> : <CheckCircle2 size={17} />}
+            <span><strong>S{String(nextEpisode.season_number).padStart(2, '0')} · {t('common.episodeShort')}{String(nextEpisode.episode_number).padStart(2, '0')}</strong><small>{t('card.markNextWatched')}</small></span>
+          </button>
         )}
         {onStatus && (
           <select className="card-status" value={item.watch.status} onChange={(event) => onStatus(item.id, event.target.value)} aria-label={t('card.changeStatus', { title: item.title })}>

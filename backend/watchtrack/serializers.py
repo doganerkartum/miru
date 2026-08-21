@@ -1,7 +1,7 @@
 from .utils import iso
 
 
-def media_card(entry, user_id, *, watched_count=None, total_count=None):
+def media_card(entry, user_id, *, watched_count=None, total_count=None, next_episode=None):
     media = entry.media
     total = total_count if total_count is not None else (
         media.total_episodes or sum(len(season.episodes) for season in media.seasons)
@@ -33,6 +33,7 @@ def media_card(entry, user_id, *, watched_count=None, total_count=None):
         "total_episodes": total,
         "watched_episodes": watched,
         "progress_percent": round((watched / total) * 100) if total else (100 if entry.status == "completed" else 0),
+        "next_episode": next_episode,
         "watch": {
             "id": entry.id,
             "status": entry.status,

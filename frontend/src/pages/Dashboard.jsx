@@ -1,14 +1,16 @@
 import { ArrowRight, CalendarDays, Clapperboard, Clock3, Film, PlayCircle, Search, Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from '../router'
-import { api, getLibrary } from '../api'
+import { api, getLibrary, updateEpisode } from '../api'
 import MediaCard from '../components/MediaCard'
 import { ErrorState, Loading } from '../components/Loading'
 import { formatDate } from '../constants'
 import { useI18n } from '../i18n'
+import { useToast } from '../components/Toast'
 
 export default function Dashboard() {
   const { locale, t } = useI18n()
+  const toast = useToast()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const load = useCallback(async () => {
@@ -24,6 +26,15 @@ export default function Dashboard() {
     } catch (err) { setError(err.message) }
   }, [])
   useEffect(() => { load() }, [load])
+
+  const watchNext = async (item) => {
+    const episode = item.next_episode
+    try {
+      await updateEpisode(episode.id, { watched: true })
+      toast(t('card.nextWatched', { season: episode.season_number, episode: episode.episode_number }))
+      await load()
+    } catch (err) { toast(err.message, 'error') }
+  }
 
   if (error) return <Page><ErrorState message={error} retry={load} /></Page>
   if (!data) return <Page><Loading /></Page>
@@ -50,7 +61,7 @@ export default function Dashboard() {
       </section>
 
       <Section title={t('dashboard.continue')} subtitle={t('dashboard.continueSubtitle')} link="/library/current" viewAll={t('dashboard.viewAll')}>
-        {continueItems.length ? <div className="media-grid compact-grid">{continueItems.map((item) => <MediaCard item={item} key={item.id} />)}</div> : <MiniEmpty text={t('dashboard.currentEmpty')} />}
+        {continueItems.length ? <div className="media-grid compact-grid">{continueItems.map((item) => <MediaCard item={item} onWatchNext={watchNext} key={item.id} />)}</div> : <MiniEmpty text={t('dashboard.currentEmpty')} />}
       </Section>
 
       <div className="dashboard-split">

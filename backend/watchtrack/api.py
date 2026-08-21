@@ -2,7 +2,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 
 from flask import Blueprint, current_app, jsonify, request
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import selectinload
 
 from .extensions import db
@@ -85,6 +85,7 @@ def library():
     media_ids = [entry.media_id for entry in entries]
     watched_counts = {}
     episode_counts = {}
+    next_episodes = {}
     if media_ids:
         watched_counts = dict(
             db.session.query(Season.media_id, func.count(EpisodeProgress.id))
@@ -109,6 +110,44 @@ def library():
                 .group_by(Season.media_id)
                 .all()
             )
+        if status == "current":
+            next_episode_rows = (
+                db.session.query(
+                    Season.media_id,
+                    Episode.id,
+                    Season.season_number,
+                    Episode.episode_number,
+                    Episode.name,
+                    Episode.air_date,
+                )
+                .select_from(Episode)
+                .join(Season, Episode.season_id == Season.id)
+                .outerjoin(
+                    EpisodeProgress,
+                    and_(
+                        EpisodeProgress.episode_id == Episode.id,
+                        EpisodeProgress.user_id == user.id,
+                    ),
+                )
+                .filter(
+                    Season.media_id.in_(media_ids),
+                    or_(Episode.air_date.is_(None), Episode.air_date <= date.today()),
+                    or_(EpisodeProgress.id.is_(None), EpisodeProgress.watched.is_(False)),
+                )
+                .order_by(Season.media_id, Season.season_number, Episode.episode_number)
+                .all()
+            )
+            for media_id, episode_id, season_number, episode_number, name, air_date in next_episode_rows:
+                next_episodes.setdefault(
+                    media_id,
+                    {
+                        "id": episode_id,
+                        "season_number": season_number,
+                        "episode_number": episode_number,
+                        "name": name,
+                        "air_date": iso(air_date),
+                    },
+                )
     counts = dict(
         db.session.query(WatchEntry.status, func.count(WatchEntry.id))
         .filter_by(user_id=user.id)
@@ -121,6 +160,7 @@ def library():
             user.id,
             watched_count=watched_counts.get(entry.media_id, 0),
             total_count=entry.media.total_episodes or episode_counts.get(entry.media_id, 0),
+            next_episode=next_episodes.get(entry.media_id),
         )
         for entry in entries
     ]
