@@ -1,13 +1,14 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 
 export async function api(path, options = {}) {
+  const language = localStorage.getItem('watchtrack-language') === 'en' ? 'en' : 'tr'
   const response = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options.headers },
     ...options,
+    headers: { 'Content-Type': 'application/json', 'Accept-Language': language, ...options.headers },
   })
   if (response.status === 204) return null
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.error || 'İstek tamamlanamadı.')
+  if (!response.ok) throw new Error(data.error || (language === 'en' ? 'Request failed.' : 'İstek tamamlanamadı.'))
   return data
 }
 
@@ -19,4 +20,3 @@ export const updateEpisode = (id, body) => api(`/episodes/${id}/progress`, { met
 export const bulkEpisodes = (id, body) => api(`/library/${id}/episodes/bulk`, { method: 'POST', body: JSON.stringify(body) })
 export const searchMedia = (query, type) => api(`/search?q=${encodeURIComponent(query)}&type=${type}`)
 export const addMedia = (body) => api('/library', { method: 'POST', body: JSON.stringify(body) })
-

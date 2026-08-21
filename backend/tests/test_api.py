@@ -34,6 +34,23 @@ def test_episode_progress_rating_and_note(client):
     assert updated["watched_episodes"] == 5
 
 
+def test_current_library_exposes_and_advances_next_episode(client):
+    current = client.get("/api/library?status=current").get_json()["items"]
+    dark = next(item for item in current if item["title"] == "Dark")
+    assert dark["next_episode"]["season_number"] == 1
+    assert dark["next_episode"]["episode_number"] == 5
+
+    response = client.patch(
+        f"/api/episodes/{dark['next_episode']['id']}/progress",
+        json={"watched": True},
+    )
+    assert response.status_code == 200
+
+    refreshed = client.get("/api/library?status=current").get_json()["items"]
+    dark = next(item for item in refreshed if item["title"] == "Dark")
+    assert dark["next_episode"]["episode_number"] == 6
+
+
 def test_all_episodes_automatically_complete_and_unwatch_reopens(client):
     dark = next(item for item in client.get("/api/library?type=tv").get_json()["items"] if item["title"] == "Dark")
     completed = client.post(f"/api/library/{dark['id']}/episodes/bulk", json={"watched": True})

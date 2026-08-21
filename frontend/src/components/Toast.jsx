@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useState } from 'react'
 import { CheckCircle2, X, XCircle } from 'lucide-react'
+import { useI18n } from '../i18n'
 
 const ToastContext = createContext(() => {})
 
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([])
+  const { t } = useI18n()
   const toast = useCallback((message, type = 'success') => {
     const id = Date.now() + Math.random()
     setToasts((items) => [...items, { id, message, type }])
@@ -19,7 +21,7 @@ export function ToastProvider({ children }) {
           <div className={`toast ${item.type}`} key={item.id}>
             {item.type === 'error' ? <XCircle size={18} /> : <CheckCircle2 size={18} />}
             <span>{item.message}</span>
-            <button aria-label="Bildirimi kapat" onClick={() => setToasts((all) => all.filter((toastItem) => toastItem.id !== item.id))}><X size={16} /></button>
+            <button aria-label={t('toast.close')} onClick={() => setToasts((all) => all.filter((toastItem) => toastItem.id !== item.id))}><X size={16} /></button>
           </div>
         ))}
       </div>
@@ -28,4 +30,3 @@ export function ToastProvider({ children }) {
 }
 
 export const useToast = () => useContext(ToastContext)
-

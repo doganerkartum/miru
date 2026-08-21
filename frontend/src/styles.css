@@ -69,8 +69,9 @@ h1, h2, h3, strong { font-family: 'Manrope', 'DM Sans', sans-serif; }
 .nav-item.active svg { color: var(--accent-2); }
 .nav-item.active::before { content: ''; position: absolute; left: -16px; width: 3px; height: 23px; border-radius: 0 4px 4px 0; background: var(--accent); }
 .sidebar-bottom { margin-top: auto; display: grid; gap: 14px; }
-.theme-button { width: 100%; height: 42px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); display: flex; align-items: center; gap: 10px; padding: 0 12px; color: var(--muted); }
-.theme-button:hover { color: var(--text); border-color: var(--border-strong); }
+.theme-button, .language-button { width: 100%; height: 42px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); display: flex; align-items: center; gap: 10px; padding: 0 12px; color: var(--muted); }
+.theme-button:hover, .language-button:hover { color: var(--text); border-color: var(--border-strong); }
+.language-button strong { margin-left: auto; color: var(--accent-2); font-size: 10px; letter-spacing: .8px; }
 .profile { border-top: 1px solid var(--border); padding: 18px 9px 0; display: flex; align-items: center; gap: 10px; }
 .profile > span { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(145deg, #f472b6, #8b5cf6); color: white; font-weight: 700; }
 .profile div { display: flex; flex-direction: column; }
@@ -133,6 +134,7 @@ h1, h2, h3, strong { font-family: 'Manrope', 'DM Sans', sans-serif; }
 .media-card-body { padding: 11px 2px 0; }.media-card-body h3 { font-size: 13px; line-height: 1.3; margin: 0 0 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }.media-card-body h3:hover { color: var(--accent-2); }
 .media-meta { display: flex; gap: 5px; align-items: center; color: var(--faint); font-size: 10px; }.status-text { display: inline-flex; align-items: center; gap: 3px; }.status-text.completed { color: var(--green); }.status-text.watching, .status-text.rewatching { color: var(--accent-2); }.status-text.dropped { color: var(--danger); }
 .progress-wrap { margin-top: 10px; }.progress-label { display: flex; justify-content: space-between; font-size: 9px; color: var(--muted); margin-bottom: 5px; }.progress-label strong { font-size: 9px; color: var(--accent-2); }.progress-track { height: 3px; background: var(--surface-3); border-radius: 5px; overflow: hidden; }.progress-track span { display: block; height: 100%; background: linear-gradient(90deg, #7c3aed, #a78bfa); border-radius: inherit; }
+.next-episode-button { width: 100%; min-height: 42px; margin-top: 10px; padding: 7px 9px; border: 1px solid rgba(52,211,153,.2); border-radius: 9px; background: rgba(52,211,153,.07); color: var(--green); display: flex; align-items: center; gap: 8px; text-align: left; transition: .2s ease; }.next-episode-button:hover { background: rgba(52,211,153,.13); border-color: rgba(52,211,153,.32); transform: translateY(-1px); }.next-episode-button svg { flex: 0 0 auto; }.next-episode-button span { min-width: 0; display: flex; flex-direction: column; gap: 1px; }.next-episode-button strong { font-size: 9px; letter-spacing: .3px; }.next-episode-button small { color: var(--muted); font-size: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-status { margin-top: 10px; height: 30px; width: 100%; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 10px; }
 .poster-fallback { background: linear-gradient(145deg, var(--surface-3), var(--surface)); color: var(--faint); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; text-align: center; padding: 14px; font-size: 10px; }
 .load-more-wrap { display: flex; justify-content: center; padding: 32px 0 5px; }.load-more-button { min-width: 210px; }
