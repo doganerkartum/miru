@@ -21,6 +21,42 @@ def test_health_and_seeded_library(client):
     assert first_page["has_more"] is True
 
 
+def test_library_is_alphabetical_across_pages(client):
+    library = client.get("/api/library?per_page=60").get_json()["items"]
+    titles = [item["title"] for item in library]
+    assert titles == sorted(titles, key=str.casefold)
+
+    first_page = client.get("/api/library?per_page=2&page=1").get_json()["items"]
+    second_page = client.get("/api/library?per_page=2&page=2").get_json()["items"]
+    paged_titles = [item["title"] for item in first_page + second_page]
+    assert paged_titles == titles[:4]
+
+
+def test_favorites_are_persistent_listed_first_and_filterable(client):
+    items = client.get("/api/library?per_page=60").get_json()["items"]
+    favorite_target = items[-1]
+
+    response = client.patch(
+        f"/api/library/{favorite_target['id']}",
+        json={"is_favorite": True},
+    )
+    assert response.status_code == 200
+    assert response.get_json()["watch"]["is_favorite"] is True
+
+    reordered = client.get("/api/library?per_page=60").get_json()["items"]
+    assert reordered[0]["id"] == favorite_target["id"]
+
+    favorites = client.get("/api/library?favorite=true&per_page=60").get_json()
+    assert favorites["total"] == 1
+    assert favorites["items"][0]["id"] == favorite_target["id"]
+
+    invalid = client.patch(
+        f"/api/library/{favorite_target['id']}",
+        json={"is_favorite": "yes"},
+    )
+    assert invalid.status_code == 400
+
+
 def test_episode_progress_rating_and_note(client):
     library = client.get("/api/library?type=tv").get_json()["items"]
     dark = next(item for item in library if item["title"] == "Dark")

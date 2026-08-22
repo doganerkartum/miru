@@ -1,7 +1,7 @@
 import { ArrowRight, CalendarDays, Clapperboard, Clock3, Film, PlayCircle, Search, Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from '../router'
-import { api, getLibrary, updateEpisode } from '../api'
+import { api, getLibrary, updateEpisode, updateMedia } from '../api'
 import MediaCard from '../components/MediaCard'
 import { ErrorState, Loading } from '../components/Loading'
 import { formatDate } from '../constants'
@@ -36,6 +36,14 @@ export default function Dashboard() {
     } catch (err) { toast(err.message, 'error') }
   }
 
+  const toggleFavorite = async (item, isFavorite) => {
+    try {
+      await updateMedia(item.id, { is_favorite: isFavorite })
+      toast(t(isFavorite ? 'library.favoriteAdded' : 'library.favoriteRemoved', { title: item.title }))
+      await load()
+    } catch (err) { toast(err.message, 'error') }
+  }
+
   if (error) return <Page><ErrorState message={error} retry={load} /></Page>
   if (!data) return <Page><Loading /></Page>
   const continueItems = data.current.items
@@ -61,7 +69,7 @@ export default function Dashboard() {
       </section>
 
       <Section title={t('dashboard.continue')} subtitle={t('dashboard.continueSubtitle')} link="/library/current" viewAll={t('dashboard.viewAll')}>
-        {continueItems.length ? <div className="media-grid compact-grid">{continueItems.map((item) => <MediaCard item={item} onWatchNext={watchNext} key={item.id} />)}</div> : <MiniEmpty text={t('dashboard.currentEmpty')} />}
+        {continueItems.length ? <div className="media-grid compact-grid">{continueItems.map((item) => <MediaCard item={item} onWatchNext={watchNext} onFavorite={toggleFavorite} key={item.id} />)}</div> : <MiniEmpty text={t('dashboard.currentEmpty')} />}
       </Section>
 
       <div className="dashboard-split">

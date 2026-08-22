@@ -1,10 +1,11 @@
-import { BarChart3, Bookmark, CalendarDays, CheckCircle2, Compass, Languages, LayoutDashboard, Menu, Moon, PlayCircle, Search, Sun, X } from 'lucide-react'
+import { BarChart3, Bookmark, CalendarDays, CheckCircle2, Compass, Languages, LayoutDashboard, Menu, Moon, PlayCircle, Search, Star, Sun, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from '../router'
 import { useI18n } from '../i18n'
 
 const NAV = [
   { to: '/', labelKey: 'nav.home', icon: LayoutDashboard, end: true },
+  { to: '/library/favorites', labelKey: 'nav.favorites', icon: Star },
   { to: '/library/current', labelKey: 'nav.current', icon: PlayCircle },
   { to: '/library/watchlist', labelKey: 'nav.watchlist', icon: Bookmark },
   { to: '/library/completed', labelKey: 'nav.completed', icon: CheckCircle2 },
@@ -15,8 +16,8 @@ const NAV = [
 
 const MOBILE_NAV = [
   NAV[0],
-  { ...NAV[1], labelKey: 'nav.currentShort' },
-  NAV[4],
+  { ...NAV[2], labelKey: 'nav.currentShort' },
+  { ...NAV[1], labelKey: 'nav.favoritesShort' },
   NAV[5],
   NAV[6],
 ]

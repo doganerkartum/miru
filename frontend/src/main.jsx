@@ -5,6 +5,7 @@ import App from './App'
 import { ToastProvider } from './components/Toast'
 import { I18nProvider } from './i18n'
 import './styles.css'
+import './watchtrack-ui.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

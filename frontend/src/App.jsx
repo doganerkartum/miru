@@ -11,7 +11,7 @@ export default function App() {
   const { pathname } = useLocation()
   const normalizedPath = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname
   let page = <Dashboard />
-  if (['/library', '/library/current', '/library/watchlist', '/library/completed', '/library/dropped'].includes(normalizedPath)) page = <Library />
+  if (['/library', '/library/favorites', '/library/current', '/library/watchlist', '/library/completed', '/library/dropped'].includes(normalizedPath)) page = <Library />
   else if (/^\/library\/\d+$/.test(normalizedPath)) page = <MediaDetail />
   else if (normalizedPath === '/discover') page = <Discover />
   else if (normalizedPath === '/upcoming') page = <Upcoming />

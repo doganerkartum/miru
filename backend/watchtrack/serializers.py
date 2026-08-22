@@ -37,6 +37,7 @@ def media_card(entry, user_id, *, watched_count=None, total_count=None, next_epi
         "watch": {
             "id": entry.id,
             "status": entry.status,
+            "is_favorite": entry.is_favorite,
             "started_at": iso(entry.started_at),
             "completed_at": iso(entry.completed_at),
             "watched_at": iso(entry.watched_at),
