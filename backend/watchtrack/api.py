@@ -64,6 +64,7 @@ def library():
         .filter(WatchEntry.user_id == user.id)
     )
     status = request.args.get("status")
+    favorite = request.args.get("favorite", "").strip().lower()
     media_type = request.args.get("type")
     search = request.args.get("q", "").strip()
     if status and status != "all":
@@ -71,13 +72,15 @@ def library():
             query = query.filter(WatchEntry.status.in_(["watching", "rewatching"]))
         else:
             query = query.filter(WatchEntry.status == status)
+    if favorite in {"1", "true", "yes"}:
+        query = query.filter(WatchEntry.is_favorite.is_(True))
     if media_type and media_type != "all":
         query = query.filter(Media.media_type == media_type)
     if search:
         query = query.filter(or_(Media.title.ilike(f"%{search}%"), Media.original_title.ilike(f"%{search}%")))
     total = query.order_by(None).count()
     entries = (
-        query.order_by(func.lower(Media.title).asc(), Media.title.asc(), WatchEntry.id.asc())
+        query.order_by(WatchEntry.is_favorite.desc(), func.lower(Media.title).asc(), Media.title.asc(), WatchEntry.id.asc())
         .offset((page - 1) * per_page)
         .limit(per_page)
         .all()
@@ -237,6 +240,10 @@ def update_library(media_id):
                 _mark_all_episodes_watched(entry, entry.user_id)
         if "rating" in payload:
             entry.rating = clamp_rating(payload["rating"])
+        if "is_favorite" in payload:
+            if not isinstance(payload["is_favorite"], bool):
+                return jsonify({"error": "Favori değeri doğru veya yanlış olmalıdır."}), 400
+            entry.is_favorite = payload["is_favorite"]
         if "review" in payload:
             entry.review = str(payload["review"] or "")[:5000]
         if "started_at" in payload:

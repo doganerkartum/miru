@@ -90,12 +90,16 @@ class Episode(db.Model):
 
 class WatchEntry(db.Model):
     __tablename__ = "watch_entries"
-    __table_args__ = (db.UniqueConstraint("user_id", "media_id", name="uq_user_media"),)
+    __table_args__ = (
+        db.UniqueConstraint("user_id", "media_id", name="uq_user_media"),
+        db.Index("ix_watch_entries_user_favorite", "user_id", "is_favorite"),
+    )
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     media_id = db.Column(db.Integer, db.ForeignKey("media.id", ondelete="CASCADE"), nullable=False, index=True)
     status = db.Column(db.String(30), nullable=False, default="watchlist", index=True)
+    is_favorite = db.Column(db.Boolean, nullable=False, default=False)
     started_at = db.Column(db.Date)
     completed_at = db.Column(db.Date)
     watched_at = db.Column(db.Date)
@@ -124,4 +128,3 @@ class EpisodeProgress(db.Model):
 
     user = db.relationship("User", back_populates="episode_progress")
     episode = db.relationship("Episode", back_populates="progress")
-
