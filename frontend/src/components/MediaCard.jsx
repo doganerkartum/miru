@@ -4,15 +4,22 @@ import { Link } from '../router'
 import { useI18n } from '../i18n'
 import Poster from './Poster'
 
-export default function MediaCard({ item, onStatus, onWatchNext }) {
+export default function MediaCard({ item, onStatus, onWatchNext, onFavorite }) {
   const { statusLabels, typeLabels, t } = useI18n()
   const [markingNext, setMarkingNext] = useState(false)
+  const [savingFavorite, setSavingFavorite] = useState(false)
   const nextEpisode = item.next_episode
 
   const markNextWatched = async () => {
     setMarkingNext(true)
     try { await onWatchNext(item) }
     finally { setMarkingNext(false) }
+  }
+
+  const toggleFavorite = async () => {
+    setSavingFavorite(true)
+    try { await onFavorite(item, !item.watch.is_favorite) }
+    finally { setSavingFavorite(false) }
   }
 
   return (
@@ -24,7 +31,17 @@ export default function MediaCard({ item, onStatus, onWatchNext }) {
         <div className="poster-overlay"><Play size={22} fill="currentColor" /></div>
       </Link>
       <div className="media-card-body">
-        <Link to={`/library/${item.id}`}><h3>{item.title}</h3></Link>
+        <div className="media-card-title-row">
+          <Link to={`/library/${item.id}`}><h3>{item.title}</h3></Link>
+          {onFavorite && <button
+            className={`favorite-button ${item.watch.is_favorite ? 'active' : ''}`}
+            disabled={savingFavorite}
+            onClick={toggleFavorite}
+            aria-pressed={Boolean(item.watch.is_favorite)}
+            aria-label={t(item.watch.is_favorite ? 'card.removeFavorite' : 'card.addFavorite', { title: item.title })}
+            title={t(item.watch.is_favorite ? 'card.removeFavorite' : 'card.addFavorite', { title: item.title })}
+          ><Star size={18} fill={item.watch.is_favorite ? 'currentColor' : 'none'} /></button>}
+        </div>
         <div className="media-meta">
           <span>{item.release_date?.slice(0, 4) || '—'}</span>
           <span>•</span>

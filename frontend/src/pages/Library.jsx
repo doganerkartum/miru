@@ -7,7 +7,7 @@ import { ErrorState, Loading } from '../components/Loading'
 import { useToast } from '../components/Toast'
 import { useI18n } from '../i18n'
 
-const PAGE_STATUSES = new Set(['current', 'watchlist', 'completed', 'dropped'])
+const PAGE_STATUSES = new Set(['favorites', 'current', 'watchlist', 'completed', 'dropped'])
 
 export default function Library() {
   const { t, typeLabels } = useI18n()
@@ -39,7 +39,8 @@ export default function Library() {
     try {
       setError('')
       append ? setLoadingMore(true) : setLoading(true)
-      const params = new URLSearchParams({ status, page: String(page), per_page: '48' })
+      const params = new URLSearchParams({ page: String(page), per_page: '48' })
+      status === 'favorites' ? params.set('favorite', 'true') : params.set('status', status)
       if (type !== 'all') params.set('type', type)
       if (query.trim()) params.set('q', query.trim())
       const result = await getLibrary(`?${params}`)
@@ -77,6 +78,14 @@ export default function Library() {
     } catch (err) { toast(err.message, 'error') }
   }
 
+  const toggleFavorite = async (item, isFavorite) => {
+    try {
+      await updateMedia(item.id, { is_favorite: isFavorite })
+      toast(t(isFavorite ? 'library.favoriteAdded' : 'library.favoriteRemoved', { title: item.title }))
+      await load(1)
+    } catch (err) { toast(err.message, 'error') }
+  }
+
   return (
     <div className="page library-page">
       <div className="page-heading">
@@ -96,7 +105,7 @@ export default function Library() {
       {error ? <ErrorState message={error} retry={() => load(1)} /> : loading && !data ? <Loading /> : data?.items.length ? (
         <>
           <div className="library-results-heading"><span>{config.title}</span><strong>{t('library.items', { count: data.total })}</strong></div>
-          <div className="media-grid">{data.items.map((item) => <MediaCard item={item} onStatus={changeStatus} key={item.id} />)}</div>
+          <div className="media-grid">{data.items.map((item) => <MediaCard item={item} onStatus={changeStatus} onFavorite={toggleFavorite} key={item.id} />)}</div>
           {data.has_more && <div className="load-more-wrap"><button className="button secondary load-more-button" disabled={loadingMore} onClick={() => load(data.page + 1, true)}>{loadingMore ? t('library.loadingMore') : t('library.loadMore', { shown: data.items.length, total: data.total })}</button></div>}
         </>
       ) : (
