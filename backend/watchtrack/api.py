@@ -58,8 +58,11 @@ def library():
     user = _user()
     page = max(request.args.get("page", 1, type=int), 1)
     per_page = min(max(request.args.get("per_page", 48, type=int), 1), 60)
-    query = WatchEntry.query.options(selectinload(WatchEntry.media)).filter_by(user_id=user.id)
-    joined_media = False
+    query = (
+        WatchEntry.query.options(selectinload(WatchEntry.media))
+        .join(WatchEntry.media)
+        .filter(WatchEntry.user_id == user.id)
+    )
     status = request.args.get("status")
     media_type = request.args.get("type")
     search = request.args.get("q", "").strip()
@@ -69,15 +72,12 @@ def library():
         else:
             query = query.filter(WatchEntry.status == status)
     if media_type and media_type != "all":
-        query = query.join(WatchEntry.media).filter(Media.media_type == media_type)
-        joined_media = True
+        query = query.filter(Media.media_type == media_type)
     if search:
-        if not joined_media:
-            query = query.join(WatchEntry.media)
         query = query.filter(or_(Media.title.ilike(f"%{search}%"), Media.original_title.ilike(f"%{search}%")))
     total = query.order_by(None).count()
     entries = (
-        query.order_by(WatchEntry.updated_at.desc(), WatchEntry.id.desc())
+        query.order_by(func.lower(Media.title).asc(), Media.title.asc(), WatchEntry.id.asc())
         .offset((page - 1) * per_page)
         .limit(per_page)
         .all()
