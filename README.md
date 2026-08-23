@@ -1,33 +1,125 @@
 # WatchTrack
 
-WatchTrack; dizi, film ve animeleri tek kişisel arşivde tutan, bölüm ilerlemesi, puan, not, izleme günlüğü, yayın takvimi ve istatistikler sunan responsive bir web uygulamasıdır.
+WatchTrack is a full-stack personal media tracker for organizing movies, TV shows, and anime, recording episode progress, and reviewing watching habits in one place.
 
-## Özellikler
+The application currently runs as a single-user system. User-owned data is stored through dedicated relationships, so authentication and multi-user support can be added later without redesigning the core data model.
 
-- TMDB ile film/dizi, Jikan (MyAnimeList) ile anime arama
-- İzleniyor, İzlenecek, Tamamlandı, Yarım Bırakıldı ve Tekrar İzleniyor durumları
-- Sezon/bölüm listeleri; tek bölüm veya tüm sezon için izlendi işareti
-- Bölüm başına 1–10 puan ve kısa not; sezon ve dizi bölüm ortalamaları
-- Film puanı, izleme tarihi, tekrar izleme sayısı ve yorum
-- Takip edilen yapımlar için gelecekteki bölümler takvimi
-- Bölüm/film sayısı, toplam süre, tür dağılımı ve yıllık aktivite grafikleri
-- Kalıcı Türkçe/İngilizce dil seçeneği, koyu/açık tema ve telefon, tablet, masaüstü uyumlu arayüz
-- Tek kullanıcıyla hazır; tüm kullanıcı verileri ilişkisel olduğu için ileride çoklu kullanıcıya genişletilebilir
+## Table of contents
 
-## Hızlı kurulum (Windows / PowerShell)
+- [Features](#features)
+- [Technology stack](#technology-stack)
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Running the services separately](#running-the-services-separately)
+- [Environment variables](#environment-variables)
+- [Database management](#database-management)
+- [Importing TV Time data](#importing-tv-time-data)
+- [Testing](#testing)
+- [Project structure](#project-structure)
+- [Production and Azure notes](#production-and-azure-notes)
 
-Gereksinimler: Python 3.11+, Node.js 20+ ve npm.
+## Features
+
+### Library and progress tracking
+
+- Separate media types for movies, TV shows, and anime
+- Watching, Watchlist, Completed, Dropped, and Rewatching statuses
+- Dedicated pages for currently watching, watchlist, and completed titles
+- Alphabetical title sorting
+- Persistent favorites with a dedicated Favorites page
+- Season- and episode-level progress for TV shows and anime
+- Single-episode, full-season, and full-title bulk progress controls
+- One-click action for marking the next episode as watched from the dashboard
+- Automatic move to Completed when every episode has been watched
+- Automatic episode completion when a title is manually set to Completed
+
+### Ratings and personal records
+
+- Episode ratings from 1 to 10 and optional short notes
+- Automatic season and title rating averages
+- Movie rating, watch date, rewatch count, and review fields
+- Chronological watch history for movies and episodes
+- Date filtering through a custom black-and-orange calendar
+
+### Search, upcoming releases, and statistics
+
+- Movie and TV search through TMDB
+- MyAnimeList-based anime search through Jikan
+- Upcoming episode view for followed titles
+- Watched episode and movie totals
+- Total watch time and average rating
+- Genre, media type, and watch-status distributions
+- Yearly watch activity
+
+### Interface
+
+- Dark and light themes
+- Turkish and English language options
+- Responsive layouts for phones, tablets, and desktop screens
+- Poster-based library cards
+- Desktop sidebar and mobile bottom navigation
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Backend | Python, Flask, Flask-SQLAlchemy, Flask-Migrate |
+| Frontend | React 19, Vite, Lucide React |
+| Database | SQLite with PostgreSQL-compatible models and migrations |
+| External services | TMDB, Jikan, TVMaze, AniList |
+| Testing | Pytest, Vitest, Testing Library |
+
+During local development, the Vite server proxies `/api` requests to the Flask backend. The backend uses SQLAlchemy for persistence and Alembic migrations for schema management.
+
+## Requirements
+
+- Python 3.11 or newer
+- Node.js 20.19 or newer
+- npm
+- Git
+- An optional TMDB API key for live movie and TV search
+- A running PostgreSQL server when PostgreSQL is selected instead of SQLite
+
+## Quick start
+
+Clone the repository and run the setup scripts from Windows PowerShell:
 
 ```powershell
+git clone https://github.com/doganerkartum/watchtrack.git
+cd watchtrack
 .\setup.ps1
 .\start.ps1
 ```
 
-Sonra tarayıcıda `http://localhost:5173` adresini açın. `setup.ps1` sanal ortamı, Python ve npm paketlerini, SQLite veritabanını, migration'ı ve demo verisini otomatik hazırlar. `start.ps1` iki geliştirme sunucusunu birlikte açar; durdurmak için aynı pencerede `Ctrl+C` kullanın.
+Open the application at:
 
-## Ayrı ayrı çalıştırma
+```text
+http://localhost:5173
+```
 
-Backend:
+`setup.ps1` performs the following tasks:
+
+1. Creates the `backend/.venv` Python virtual environment.
+2. Installs the Python dependencies.
+3. Creates `backend/.env` from the example file when it is missing.
+4. Applies all database migrations.
+5. Inserts demo data into an empty database.
+6. Installs the frontend dependencies.
+7. Creates `frontend/.env` from the example file when it is missing.
+
+`start.ps1` launches the backend and frontend development servers together. Press `Ctrl+C` in the same terminal to stop both services.
+
+If PowerShell blocks local scripts, allow them for the current terminal session and run the setup command again:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+```
+
+## Running the services separately
+
+### Backend
+
+Run the following commands from the repository root:
 
 ```powershell
 cd backend
@@ -37,9 +129,18 @@ python -m flask --app run.py seed
 python run.py
 ```
 
-Backend `http://localhost:5000`, sağlık kontrolü `http://localhost:5000/api/health` üzerinde çalışır.
+The backend is available at:
 
-Frontend (ikinci terminal):
+```text
+API:          http://localhost:5000/api
+Health check: http://localhost:5000/api/health
+```
+
+The `seed` command only inserts demo records when the database has no user. It does not overwrite an existing library or create duplicate records.
+
+### Frontend
+
+Open a second terminal:
 
 ```powershell
 cd frontend
@@ -47,33 +148,74 @@ npm install
 npm run dev
 ```
 
-Frontend `http://localhost:5173` üzerinde çalışır ve `/api` isteklerini Flask'a yönlendirir.
+The frontend is available at `http://localhost:5173`.
 
-## Ortam değişkenleri
+## Environment variables
 
-`backend/.env.example` dosyası kurulumda `backend/.env` olarak kopyalanır:
+### Backend
 
-| Değişken | Açıklama | Varsayılan |
-| --- | --- | --- |
-| `DATABASE_URL` | SQLAlchemy veritabanı bağlantısı | `sqlite:///watchtrack.sqlite3` |
-| `TMDB_API_KEY` | Film ve dizi canlı araması için TMDB v3 API anahtarı | boş |
-| `TMDB_LANGUAGE` | TMDB sonuç dili | `tr-TR` |
-| `SECRET_KEY` | Üretim ortamı uygulama anahtarı | yerel geliştirme değeri |
-| `FRONTEND_ORIGIN` | CORS için frontend adresi | `http://localhost:5173` |
+Local backend configuration is stored in `backend/.env`. The tracked template is `backend/.env.example`.
 
-TMDB anahtarı olmadan uygulama tamamen açılır; film/dizi araması seed katalogla sınırlı kalır, Jikan anime araması canlı çalışır. Canlı film/dizi araması için [TMDB API ayarlarından](https://www.themoviedb.org/settings/api) bir anahtar alıp `backend/.env` içindeki `TMDB_API_KEY=` satırına ekleyin ve backend'i yeniden başlatın.
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `FLASK_ENV` | No | `development` | Flask runtime environment |
+| `SECRET_KEY` | Yes in production | Local development value | Secret used for application security and sessions |
+| `DATABASE_URL` | No | `sqlite:///watchtrack.sqlite3` | SQLAlchemy database connection string |
+| `TMDB_API_KEY` | No | Empty | TMDB v3 key used for live movie and TV search |
+| `TMDB_LANGUAGE` | No | `tr-TR` | Language and region code used for TMDB results |
+| `FRONTEND_ORIGIN` | No | `http://localhost:5173` | Frontend origin allowed by the backend CORS policy |
 
-Frontend gerekirse `frontend/.env` içindeki `VITE_API_BASE_URL` ile başka bir API adresine yönlendirilebilir.
+The library, progress, history, and statistics features work without a TMDB key. Movie and TV search falls back to the local demo catalog, while anime search continues to use the public Jikan API.
 
-## PostgreSQL'e geçiş
-
-PostgreSQL veritabanını oluşturduktan sonra yalnızca bağlantıyı değiştirin:
+To enable live movie and TV search, request a v3 API key from [TMDB API settings](https://www.themoviedb.org/settings/api), then update `backend/.env`:
 
 ```env
-DATABASE_URL=postgresql://kullanici:parola@localhost:5432/watchtrack
+TMDB_API_KEY=your_tmdb_api_key
 ```
 
-Ardından:
+Restart the backend after changing the environment file.
+
+### Frontend
+
+Frontend configuration is stored in `frontend/.env`.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `VITE_API_BASE_URL` | `/api` | Base URL used by the frontend API client |
+
+When the frontend and backend are deployed to different origins, use the complete backend address:
+
+```env
+VITE_API_BASE_URL=https://api.example.com/api
+```
+
+## Database management
+
+### SQLite
+
+The default setup uses SQLite and does not require a separate database service. The database file is created at:
+
+```text
+backend/instance/watchtrack.sqlite3
+```
+
+Apply pending schema changes with:
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+python -m flask --app run.py db upgrade
+```
+
+### PostgreSQL
+
+Create a PostgreSQL database, then replace `DATABASE_URL` in `backend/.env`:
+
+```env
+DATABASE_URL=postgresql://username:password@localhost:5432/watchtrack
+```
+
+Apply the migrations and optionally add the demo records:
 
 ```powershell
 cd backend
@@ -82,55 +224,142 @@ python -m flask --app run.py db upgrade
 python -m flask --app run.py seed
 ```
 
-Kod değişikliği gerekmez. Migration altyapısı SQLite ve PostgreSQL için ortaktır.
+SQLite and PostgreSQL use the same models and migration history. No application code changes are required when switching databases.
 
-## Test ve üretim build'i
+## Demo data
 
-```powershell
-cd backend
-.\.venv\Scripts\python.exe -m pytest -q
+The first setup populates an empty library with sample titles including Dark, Dune: Part Two, Frieren, Spirited Away, and The Bear. The records include episode progress, ratings, watch dates, and personal notes so the interface is not empty on first launch.
 
-cd ..\frontend
-npm test
-npm run build
-```
-
-Frontend üretim çıktısı `frontend/dist` klasörüne yazılır. Flask için üretim başlangıç hedefi `run:app`'tir; Linux/Azure App Service üzerinde örnek komut: `gunicorn --bind 0.0.0.0:8000 run:app`.
-
-## Proje yapısı
-
-```text
-backend/
-  run.py                    Flask giriş noktası
-  watchtrack/
-    models.py               User, Media, Season, Episode ve ilerleme modelleri
-    api.py                  REST API uçları ve istatistik sorguları
-    services/               TMDB ve Jikan istemcileri
-    serializers.py          API cevap biçimleri ve ortalama hesapları
-    seed.py                 İlk açılış demo arşivi
-  migrations/               Alembic/Flask-Migrate şeması
-  tests/                    Backend entegrasyon testleri
-frontend/
-  src/pages/                Ana sayfa, arşiv, keşfet, detay, takvim, istatistik
-  src/components/           Tekrar kullanılan arayüz parçaları
-  src/api.js                Flask API istemcisi
-  src/styles.css            Tema ve responsive tasarım
-setup.ps1                   Tek komut kurulum
-start.ps1                   Backend + frontend birlikte çalıştırma
-```
-
-## Demo veri
-
-İlk kurulum; Dark, Dune: Çöl Gezegeni Bölüm İki, Frieren, Ruhların Kaçışı ve The Bear ile örnek izleme ilerlemeleri, puanlar ve yorumlar ekler. `flask seed` yalnızca veritabanında kullanıcı yoksa çalışır; mevcut kayıtları tekrar etmez veya üzerine yazmaz.
-
-## TV Time verisi aktarma
-
-TV Time GDPR dışa aktarım ZIP'i doğrudan içe aktarılabilir:
+To initialize the database without demo data:
 
 ```powershell
 cd backend
 .\.venv\Scripts\Activate.ps1
-python -m flask --app run.py import-tvtime "C:\veri\gdpr-data.zip"
+python -m flask --app run.py init-db --no-seed
 ```
 
-Komut film durumlarını, izleme tarihlerini, tekrar sayılarını, takip edilen dizileri ve bölüm ilerlemelerini aktarır. Dizi başlıkları ücretsiz TVMaze verisiyle poster, tür, sezon ve bölüm bilgileriyle; TVMaze'de bulunmayan animeler ise AniList metadata'sıyla zenginleştirilir. Komut idempotenttir; aynı arşiv tekrar çalıştırıldığında yapım veya bölüm ilerlemesi çoğaltılmaz. Yalnızca hızlı ve çevrimdışı aktarım için `--no-enrich` kullanılabilir.
+## Importing TV Time data
+
+A TV Time GDPR export ZIP can be imported directly into WatchTrack:
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+python -m flask --app run.py import-tvtime "C:\data\gdpr-data.zip"
+```
+
+The importer handles the following data:
+
+- Movie statuses, watch dates, and rewatch counts
+- Followed TV shows and episode progress
+- TVMaze enrichment for titles, posters, genres, seasons, and episodes
+- AniList metadata for anime that cannot be matched through TVMaze
+- Idempotent updates, preventing duplicate titles and progress records when the same archive is imported again
+
+To use only the data stored in the ZIP and skip online enrichment:
+
+```powershell
+python -m flask --app run.py import-tvtime "C:\data\gdpr-data.zip" --no-enrich
+```
+
+Creating a copy of `backend/instance/watchtrack.sqlite3` before importing a large archive is recommended.
+
+## Testing
+
+### Backend tests
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+### Frontend tests
+
+```powershell
+cd frontend
+npm test
+```
+
+### Frontend production build
+
+```powershell
+cd frontend
+npm run build
+```
+
+A successful frontend build is written to `frontend/dist`.
+
+## Main API endpoints
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/api/health` | Backend health check |
+| `GET` | `/api/library` | Paginated and filtered library |
+| `POST` | `/api/library` | Add a title to the library |
+| `GET` | `/api/library/:id` | Title, season, and episode details |
+| `PATCH` | `/api/library/:id` | Update status, favorite state, rating, or movie log |
+| `DELETE` | `/api/library/:id` | Remove a title from the library |
+| `PATCH` | `/api/episodes/:id/progress` | Update episode progress, rating, and note |
+| `POST` | `/api/library/:id/episodes/bulk` | Bulk-update season or title episode progress |
+| `GET` | `/api/history` | Filter watch history by date and media type |
+| `GET` | `/api/search` | Search TMDB and Jikan |
+| `GET` | `/api/upcoming` | List upcoming episodes |
+| `GET` | `/api/stats` | Return watch statistics |
+
+## Project structure
+
+```text
+watchtrack/
+|-- backend/
+|   |-- migrations/                 Alembic database migrations
+|   |-- tests/                      Backend and import tests
+|   |-- watchtrack/
+|   |   |-- importers/              TV Time GDPR importer
+|   |   |-- services/               TMDB, Jikan, TVMaze, and AniList clients
+|   |   |-- api.py                  REST API endpoints
+|   |   |-- commands.py             Flask CLI commands
+|   |   |-- models.py               SQLAlchemy database models
+|   |   |-- seed.py                 Demo data generation
+|   |   `-- serializers.py          API response and aggregate helpers
+|   |-- .env.example                Backend environment template
+|   |-- requirements.txt            Python dependencies
+|   `-- run.py                      Flask entry point
+|-- frontend/
+|   |-- src/
+|   |   |-- components/             Reusable React components
+|   |   |-- pages/                  Application pages
+|   |   |-- api.js                  Backend API client
+|   |   |-- i18n.jsx                Turkish and English translations
+|   |   |-- router.jsx              Client-side routing
+|   |   |-- styles.css              Base layout styles
+|   |   `-- watchtrack-ui.css       WatchTrack visual design system
+|   |-- .env.example                Frontend environment template
+|   |-- package.json                Frontend scripts and dependencies
+|   `-- vite.config.js              Vite, proxy, and test configuration
+|-- README.md
+|-- setup.ps1                       Automated local setup
+`-- start.ps1                       Combined backend and frontend launcher
+```
+
+## Production and Azure notes
+
+The backend WSGI entry point is `run:app`. An example startup command for Linux or Azure App Service is:
+
+```bash
+gunicorn --bind 0.0.0.0:8000 run:app
+```
+
+Complete the following configuration before a production deployment:
+
+1. Set a strong, unique `SECRET_KEY`.
+2. Provide an Azure Database for PostgreSQL connection through `DATABASE_URL`.
+3. Set `FRONTEND_ORIGIN` to the public frontend origin.
+4. Set `VITE_API_BASE_URL` to the public backend API before building the frontend.
+5. Run `python -m flask --app run.py db upgrade` during deployment.
+6. Publish the `frontend/dist` output through a static hosting service.
+
+SQLite is suitable for local use. PostgreSQL is recommended for durable production storage on Azure.
+
+## License
+
+This repository was developed for personal use. No open-source license has been assigned yet.
