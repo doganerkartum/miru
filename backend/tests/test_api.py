@@ -57,6 +57,33 @@ def test_favorites_are_persistent_listed_first_and_filterable(client):
     assert invalid.status_code == 400
 
 
+def test_history_combines_movies_and_episodes_with_filters_and_pagination(client):
+    history = client.get("/api/history?per_page=60").get_json()
+    assert history["total"] == 11
+    assert {item["kind"] for item in history["items"]} == {"movie", "episode"}
+    watched_dates = [item["watched_at"][:10] for item in history["items"]]
+    assert watched_dates == sorted(watched_dates, reverse=True)
+
+    movies = client.get("/api/history?type=movie&per_page=60").get_json()
+    assert movies["total"] == 2
+    assert all(item["kind"] == "movie" for item in movies["items"])
+
+    anime = client.get("/api/history?type=anime&per_page=2&page=1").get_json()
+    assert anime["total"] == 5
+    assert len(anime["items"]) == 2
+    assert anime["has_more"] is True
+    assert all(item["media_type"] == "anime" for item in anime["items"])
+
+    selected_date = history["items"][0]["watched_at"][:10]
+    selected_day = client.get(f"/api/history?date={selected_date}&per_page=60").get_json()
+    assert selected_day["total"] >= 1
+    assert selected_day["selected_date"] == selected_date
+    assert all(item["watched_at"][:10] == selected_date for item in selected_day["items"])
+
+    assert client.get("/api/history?type=invalid").status_code == 400
+    assert client.get("/api/history?date=2026-99-99").status_code == 400
+
+
 def test_episode_progress_rating_and_note(client):
     library = client.get("/api/library?type=tv").get_json()["items"]
     dark = next(item for item in library if item["title"] == "Dark")

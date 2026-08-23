@@ -1,0 +1,56 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getHistory } from '../api'
+import { I18nProvider } from '../i18n'
+import { BrowserRouter } from '../router'
+import History from './History'
+
+vi.mock('../api', () => ({ getHistory: vi.fn() }))
+
+const response = {
+  items: [{
+    id: 'episode-1',
+    kind: 'episode',
+    media_id: 7,
+    media_type: 'tv',
+    title: 'Dark',
+    poster_url: '',
+    watched_at: '2026-08-24T18:30:00+00:00',
+    rating: 9,
+    season_number: 1,
+    episode_number: 5,
+    episode_name: 'Gerçekler',
+  }],
+  total: 1,
+  page: 1,
+  per_page: 40,
+  has_more: false,
+}
+
+describe('History page', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    getHistory.mockReset().mockResolvedValue(response)
+  })
+
+  it('renders watch events and requests the selected media filter', async () => {
+    render(<I18nProvider><BrowserRouter><History /></BrowserRouter></I18nProvider>)
+
+    expect(await screen.findByRole('heading', { name: 'Dark' })).toBeInTheDocument()
+    expect(screen.getByText('S1 · B5 — Gerçekler')).toBeInTheDocument()
+    expect(screen.getByText('9 / 10')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Film' }))
+
+    await waitFor(() => expect(getHistory).toHaveBeenLastCalledWith(expect.stringContaining('type=movie')))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tarih seç' }))
+    expect(screen.getByRole('dialog', { name: 'Tarih seç' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Bugün' }))
+
+    const today = new Date()
+    const selectedDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+
+    await waitFor(() => expect(getHistory).toHaveBeenLastCalledWith(expect.stringContaining(`date=${selectedDate}`)))
+  })
+})

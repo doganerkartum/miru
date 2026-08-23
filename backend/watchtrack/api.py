@@ -187,6 +187,114 @@ def library_detail(media_id):
     return jsonify(media_detail(entry, _user().id))
 
 
+def _history_datetime(value):
+    if isinstance(value, datetime):
+        return value.replace(tzinfo=value.tzinfo or timezone.utc).astimezone(timezone.utc)
+    if isinstance(value, date):
+        return datetime.combine(value, datetime.max.time(), tzinfo=timezone.utc)
+    return datetime.min.replace(tzinfo=timezone.utc)
+
+
+@api_bp.get("/history")
+def history():
+    user = _user()
+    page = max(request.args.get("page", 1, type=int), 1)
+    per_page = min(max(request.args.get("per_page", 40, type=int), 1), 60)
+    media_type = request.args.get("type", "all")
+    date_value = request.args.get("date", "").strip()
+    selected_date = parse_date(date_value) if date_value else None
+    if media_type != "all" and media_type not in VALID_MEDIA_TYPES:
+        return jsonify({"error": "Geçersiz içerik türü."}), 400
+    if date_value and selected_date is None:
+        return jsonify({"error": "Geçersiz tarih."}), 400
+
+    events = []
+    if media_type in {"all", "tv", "anime"}:
+        episode_query = (
+            db.session.query(EpisodeProgress, Episode, Season, Media)
+            .select_from(EpisodeProgress)
+            .join(Episode, EpisodeProgress.episode_id == Episode.id)
+            .join(Season, Episode.season_id == Season.id)
+            .join(Media, Season.media_id == Media.id)
+            .join(
+                WatchEntry,
+                and_(WatchEntry.media_id == Media.id, WatchEntry.user_id == user.id),
+            )
+            .filter(
+                EpisodeProgress.user_id == user.id,
+                EpisodeProgress.watched.is_(True),
+                EpisodeProgress.watched_at.is_not(None),
+            )
+        )
+        if media_type != "all":
+            episode_query = episode_query.filter(Media.media_type == media_type)
+        if selected_date:
+            episode_query = episode_query.filter(func.date(EpisodeProgress.watched_at) == selected_date.isoformat())
+        for progress, episode, season, media in episode_query.all():
+            events.append(
+                {
+                    "id": f"episode-{progress.id}",
+                    "kind": "episode",
+                    "media_id": media.id,
+                    "media_type": media.media_type,
+                    "title": media.title,
+                    "poster_url": media.poster_url,
+                    "watched_at": iso(progress.watched_at),
+                    "rating": progress.rating,
+                    "season_number": season.season_number,
+                    "episode_number": episode.episode_number,
+                    "episode_name": episode.name,
+                    "_sort_at": _history_datetime(progress.watched_at),
+                }
+            )
+
+    if media_type in {"all", "movie"}:
+        movie_query = (
+            WatchEntry.query.options(selectinload(WatchEntry.media))
+            .join(WatchEntry.media)
+            .filter(
+                WatchEntry.user_id == user.id,
+                Media.media_type == "movie",
+                WatchEntry.watched_at.is_not(None),
+            )
+        )
+        if selected_date:
+            movie_query = movie_query.filter(WatchEntry.watched_at == selected_date)
+        movie_entries = movie_query.all()
+        for entry in movie_entries:
+            events.append(
+                {
+                    "id": f"movie-{entry.id}",
+                    "kind": "movie",
+                    "media_id": entry.media.id,
+                    "media_type": entry.media.media_type,
+                    "title": entry.media.title,
+                    "poster_url": entry.media.poster_url,
+                    "watched_at": iso(entry.watched_at),
+                    "rating": entry.rating,
+                    "season_number": None,
+                    "episode_number": None,
+                    "episode_name": None,
+                    "_sort_at": _history_datetime(entry.watched_at),
+                }
+            )
+
+    events.sort(key=lambda item: (item["_sort_at"], item["id"]), reverse=True)
+    total = len(events)
+    start = (page - 1) * per_page
+    items = [{key: value for key, value in item.items() if key != "_sort_at"} for item in events[start:start + per_page]]
+    return jsonify(
+        {
+            "items": items,
+            "total": total,
+            "page": page,
+            "per_page": per_page,
+            "has_more": page * per_page < total,
+            "selected_date": iso(selected_date),
+        }
+    )
+
+
 @api_bp.post("/library")
 def add_to_library():
     payload = request.get_json(silent=True) or {}
