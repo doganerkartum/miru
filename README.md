@@ -39,7 +39,7 @@ The application currently runs as a single-user system. User-owned data is store
 - Automatic season and title rating averages
 - Movie rating, watch date, rewatch count, and review fields
 - Chronological watch history for movies and episodes
-- Date filtering through a custom black-and-orange calendar
+- Date filtering through a custom black-and-orange calendar with daily activity counts
 
 ### Search, upcoming releases, and statistics
 
@@ -302,6 +302,7 @@ A successful frontend build is written to `frontend/dist`.
 | `PATCH` | `/api/episodes/:id/progress` | Update episode progress, rating, and note |
 | `POST` | `/api/library/:id/episodes/bulk` | Bulk-update season or title episode progress |
 | `GET` | `/api/history` | Filter watch history by date and media type |
+| `GET` | `/api/history/calendar` | Return daily watch counts for a calendar month |
 | `GET` | `/api/search` | Search TMDB and Jikan |
 | `GET` | `/api/upcoming` | List upcoming episodes |
 | `GET` | `/api/stats` | Return watch statistics |

@@ -1,11 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getHistory } from '../api'
+import { getHistory, getHistoryCalendar } from '../api'
 import { I18nProvider } from '../i18n'
 import { BrowserRouter } from '../router'
 import History from './History'
 
-vi.mock('../api', () => ({ getHistory: vi.fn() }))
+vi.mock('../api', () => ({ getHistory: vi.fn(), getHistoryCalendar: vi.fn() }))
 
 const response = {
   items: [{
@@ -31,6 +31,9 @@ describe('History page', () => {
   beforeEach(() => {
     localStorage.clear()
     getHistory.mockReset().mockResolvedValue(response)
+    const today = new Date()
+    const todayValue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+    getHistoryCalendar.mockReset().mockResolvedValue({ month: todayValue.slice(0, 7), days: [{ date: todayValue, count: 3 }], total: 3 })
   })
 
   it('renders watch events and requests the selected media filter', async () => {
@@ -46,6 +49,10 @@ describe('History page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Tarih seç' }))
     expect(screen.getByRole('dialog', { name: 'Tarih seç' })).toBeInTheDocument()
+    const todayLabel = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())
+    expect(await screen.findByRole('button', { name: `${todayLabel}, kayıt: 3` })).toBeInTheDocument()
+    await waitFor(() => expect(getHistoryCalendar).toHaveBeenCalledWith(expect.stringMatching(/month=\d{4}-\d{2}/)))
+    expect(getHistoryCalendar).toHaveBeenLastCalledWith(expect.stringContaining('type=movie'))
     fireEvent.click(screen.getByRole('button', { name: 'Bugün' }))
 
     const today = new Date()

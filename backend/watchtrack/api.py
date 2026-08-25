@@ -195,6 +195,74 @@ def _history_datetime(value):
     return datetime.min.replace(tzinfo=timezone.utc)
 
 
+@api_bp.get("/history/calendar")
+def history_calendar():
+    user = _user()
+    media_type = request.args.get("type", "all")
+    month_value = request.args.get("month", "").strip()
+    if media_type != "all" and media_type not in VALID_MEDIA_TYPES:
+        return jsonify({"error": "Geçersiz içerik türü."}), 400
+    try:
+        month_start = datetime.strptime(month_value, "%Y-%m").date().replace(day=1)
+    except ValueError:
+        return jsonify({"error": "Geçersiz ay."}), 400
+    if month_start.strftime("%Y-%m") != month_value:
+        return jsonify({"error": "Geçersiz ay."}), 400
+    month_end = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
+    counts = Counter()
+
+    if media_type in {"all", "tv", "anime"}:
+        episode_day = func.date(EpisodeProgress.watched_at)
+        episode_query = (
+            db.session.query(episode_day.label("day"), func.count(EpisodeProgress.id))
+            .select_from(EpisodeProgress)
+            .join(Episode, EpisodeProgress.episode_id == Episode.id)
+            .join(Season, Episode.season_id == Season.id)
+            .join(Media, Season.media_id == Media.id)
+            .join(
+                WatchEntry,
+                and_(WatchEntry.media_id == Media.id, WatchEntry.user_id == user.id),
+            )
+            .filter(
+                EpisodeProgress.user_id == user.id,
+                EpisodeProgress.watched.is_(True),
+                EpisodeProgress.watched_at.is_not(None),
+                episode_day >= month_start,
+                episode_day < month_end,
+            )
+            .group_by(episode_day)
+        )
+        if media_type != "all":
+            episode_query = episode_query.filter(Media.media_type == media_type)
+        for day, count in episode_query.all():
+            day_value = day.isoformat() if isinstance(day, date) else str(day)
+            counts[day_value] += count
+
+    if media_type in {"all", "movie"}:
+        movie_query = (
+            db.session.query(WatchEntry.watched_at, func.count(WatchEntry.id))
+            .join(WatchEntry.media)
+            .filter(
+                WatchEntry.user_id == user.id,
+                Media.media_type == "movie",
+                WatchEntry.watched_at.is_not(None),
+                WatchEntry.watched_at >= month_start,
+                WatchEntry.watched_at < month_end,
+            )
+            .group_by(WatchEntry.watched_at)
+        )
+        for day, count in movie_query.all():
+            counts[day.isoformat()] += count
+
+    return jsonify(
+        {
+            "month": month_value,
+            "days": [{"date": day, "count": counts[day]} for day in sorted(counts)],
+            "total": sum(counts.values()),
+        }
+    )
+
+
 @api_bp.get("/history")
 def history():
     user = _user()

@@ -80,8 +80,28 @@ def test_history_combines_movies_and_episodes_with_filters_and_pagination(client
     assert selected_day["selected_date"] == selected_date
     assert all(item["watched_at"][:10] == selected_date for item in selected_day["items"])
 
+    month = selected_date[:7]
+    calendar = client.get(f"/api/history/calendar?month={month}").get_json()
+    expected_counts = {}
+    for item in history["items"]:
+        day = item["watched_at"][:10]
+        if day.startswith(month):
+            expected_counts[day] = expected_counts.get(day, 0) + 1
+    assert calendar["month"] == month
+    assert calendar["total"] == sum(expected_counts.values())
+    assert {item["date"]: item["count"] for item in calendar["days"]} == expected_counts
+
+    anime_calendar = client.get(f"/api/history/calendar?month={month}&type=anime").get_json()
+    anime_history = client.get("/api/history?type=anime&per_page=60").get_json()
+    expected_anime_count = sum(
+        item["watched_at"][:7] == month for item in anime_history["items"]
+    )
+    assert anime_calendar["total"] == expected_anime_count
+
     assert client.get("/api/history?type=invalid").status_code == 400
     assert client.get("/api/history?date=2026-99-99").status_code == 400
+    assert client.get("/api/history/calendar?month=2026-99").status_code == 400
+    assert client.get(f"/api/history/calendar?month={month}&type=invalid").status_code == 400
 
 
 def test_episode_progress_rating_and_note(client):

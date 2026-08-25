@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Clock3, Film, History as HistoryIcon, Star } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getHistory } from '../api'
+import { getHistory, getHistoryCalendar } from '../api'
 import { ErrorState, Loading } from '../components/Loading'
 import Poster from '../components/Poster'
 import { formatDate } from '../constants'
@@ -95,7 +95,7 @@ export default function History() {
         <button className="history-calendar-trigger" type="button" onClick={() => setCalendarOpen((open) => !open)} aria-label={t('history.dateAria')} title={t('history.dateAria')} aria-expanded={calendarOpen} aria-haspopup="dialog">
           <span /><span /><span /><span />
         </button>
-        {calendarOpen && <HistoryCalendar selectedDate={selectedDate} locale={locale} t={t} onSelect={(date) => { setSelectedDate(date); setCalendarOpen(false) }} onClear={() => { setSelectedDate(''); setCalendarOpen(false) }} />}
+        {calendarOpen && <HistoryCalendar selectedDate={selectedDate} type={type} locale={locale} t={t} onSelect={(date) => { setSelectedDate(date); setCalendarOpen(false) }} onClear={() => { setSelectedDate(''); setCalendarOpen(false) }} />}
       </div>
     </div>
 
@@ -109,10 +109,31 @@ export default function History() {
   </div>
 }
 
-function HistoryCalendar({ selectedDate, locale, t, onSelect, onClear }) {
+function HistoryCalendar({ selectedDate, type, locale, t, onSelect, onClear }) {
   const initialDate = selectedDate ? new Date(`${selectedDate}T12:00:00`) : new Date()
   const [visibleMonth, setVisibleMonth] = useState(() => new Date(initialDate.getFullYear(), initialDate.getMonth(), 1))
+  const [activityCounts, setActivityCounts] = useState({})
+  const [activityLoading, setActivityLoading] = useState(true)
   const todayValue = toDateValue(new Date())
+  const monthValue = toMonthValue(visibleMonth)
+
+  useEffect(() => {
+    let active = true
+    setActivityLoading(true)
+    const params = new URLSearchParams({ month: monthValue, type })
+    getHistoryCalendar(`?${params}`)
+      .then((result) => {
+        if (active) setActivityCounts(Object.fromEntries(result.days.map((day) => [day.date, day.count])))
+      })
+      .catch(() => {
+        if (active) setActivityCounts({})
+      })
+      .finally(() => {
+        if (active) setActivityLoading(false)
+      })
+    return () => { active = false }
+  }, [monthValue, type])
+
   const days = useMemo(() => {
     const first = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1)
     const gridStart = new Date(first)
@@ -130,7 +151,7 @@ function HistoryCalendar({ selectedDate, locale, t, onSelect, onClear }) {
 
   const changeMonth = (amount) => setVisibleMonth((current) => new Date(current.getFullYear(), current.getMonth() + amount, 1))
 
-  return <div className="history-calendar-popover" role="dialog" aria-label={t('history.dateAria')}>
+  return <div className="history-calendar-popover" role="dialog" aria-label={t('history.dateAria')} aria-busy={activityLoading}>
     <div className="history-calendar-header">
       <strong>{new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(visibleMonth)}</strong>
       <div>
@@ -138,19 +159,22 @@ function HistoryCalendar({ selectedDate, locale, t, onSelect, onClear }) {
         <button type="button" onClick={() => changeMonth(1)} aria-label={t('history.nextMonth')}><ChevronRight size={18} /></button>
       </div>
     </div>
+    <div className={`history-calendar-loading${activityLoading ? ' active' : ''}`} aria-hidden="true" />
     <div className="history-calendar-weekdays" aria-hidden="true">{weekdays.map((day, index) => <span key={`${day}-${index}`}>{day}</span>)}</div>
     <div className="history-calendar-grid">{days.map((day) => {
       const value = toDateValue(day)
       const isOutsideMonth = day.getMonth() !== visibleMonth.getMonth()
+      const activityCount = isOutsideMonth ? 0 : activityCounts[value] || 0
+      const dateLabel = formatDate(value, { day: 'numeric', month: 'long', year: 'numeric' }, locale)
       return <button
         type="button"
-        className={`${isOutsideMonth ? 'outside-month ' : ''}${value === todayValue ? 'today ' : ''}${value === selectedDate ? 'selected' : ''}`}
+        className={`${isOutsideMonth ? 'outside-month ' : ''}${activityCount ? 'has-activity ' : ''}${value === todayValue ? 'today ' : ''}${value === selectedDate ? 'selected' : ''}`}
         onClick={() => onSelect(value)}
-        aria-label={formatDate(value, { day: 'numeric', month: 'long', year: 'numeric' }, locale)}
+        aria-label={activityCount ? t('history.dayActivity', { date: dateLabel, count: activityCount }) : dateLabel}
         aria-current={value === todayValue ? 'date' : undefined}
         aria-pressed={value === selectedDate}
         key={value}
-      >{day.getDate()}</button>
+      ><span className="history-calendar-day-number">{day.getDate()}</span>{activityCount > 0 && <span className="history-calendar-count" aria-hidden="true">{activityCount > 99 ? '99+' : activityCount}</span>}</button>
     })}</div>
     <div className="history-calendar-footer">
       <button type="button" onClick={onClear} disabled={!selectedDate}>{t('history.clear')}</button>
@@ -164,6 +188,10 @@ function toDateValue(date) {
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+function toMonthValue(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 }
 
 function HistoryEntry({ item, locale, t, typeLabel }) {

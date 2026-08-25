@@ -14,6 +14,7 @@ export async function api(path, options = {}) {
 
 export const getLibrary = (params = '') => api(`/library${params}`)
 export const getHistory = (params = '') => api(`/history${params}`)
+export const getHistoryCalendar = (params = '') => api(`/history/calendar${params}`)
 export const getMedia = (id) => api(`/library/${id}`)
 export const updateMedia = (id, body) => api(`/library/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
 export const removeMedia = (id) => api(`/library/${id}`, { method: 'DELETE' })
