@@ -45,6 +45,7 @@ The application currently runs as a single-user system. User-owned data is store
 
 - Movie and TV search through TMDB
 - MyAnimeList-based anime search through Jikan
+- Image-led discovery categories and one-tap franchise collections
 - Upcoming episode view for followed titles
 - Watched episode and movie totals
 - Total watch time and average rating
