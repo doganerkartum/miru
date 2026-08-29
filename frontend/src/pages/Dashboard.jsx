@@ -8,11 +8,20 @@ import { formatDate } from '../constants'
 import { useI18n } from '../i18n'
 import { useToast } from '../components/Toast'
 
+const HERO_BACKDROPS = [
+  'https://image.tmdb.org/t/p/w1280/xOMo8BRK7PfcJv9JCnx7s5hj0PX.jpg',
+  'https://image.tmdb.org/t/p/w1280/3lBDg3i6nn5R2NKFCJ6oKyUo2j5.jpg',
+  'https://image.tmdb.org/t/p/w1280/8BTsTfln4jlQrLXUBquXJ0ASQy9.jpg',
+  'https://image.tmdb.org/t/p/w1280/x2RS3uTcsJJ9IfjNPcgDmukoEcQ.jpg',
+  'https://image.tmdb.org/t/p/w1280/Ab8mkHmkYADjU7wQiOkia9BzGvS.jpg',
+]
+
 export default function Dashboard() {
   const { locale, t } = useI18n()
   const toast = useToast()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [heroBackdrop, setHeroBackdrop] = useState(0)
   const load = useCallback(async () => {
     try {
       setError('')
@@ -26,6 +35,12 @@ export default function Dashboard() {
     } catch (err) { setError(err.message) }
   }, [])
   useEffect(() => { load() }, [load])
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setHeroBackdrop((current) => (current + 1) % HERO_BACKDROPS.length)
+    }, 6800)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const watchNext = async (item) => {
     const episode = item.next_episode
@@ -52,6 +67,9 @@ export default function Dashboard() {
   return (
     <Page>
       <section className="dashboard-hero">
+        <div className="dashboard-hero-backdrops" aria-hidden="true">
+          {HERO_BACKDROPS.map((image, index) => <span className={heroBackdrop === index ? 'active' : ''} style={{ backgroundImage: `url(${image})` }} key={image} />)}
+        </div>
         <div className="hero-copy">
           <span className="eyebrow"><Sparkles size={15} /> {t('dashboard.eyebrow')}</span>
           <h1>{t('dashboard.title')}</h1>
