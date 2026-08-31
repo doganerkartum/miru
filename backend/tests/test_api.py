@@ -57,6 +57,29 @@ def test_favorites_are_persistent_listed_first_and_filterable(client):
     assert invalid.status_code == 400
 
 
+def test_random_library_item_respects_filters_and_avoids_repeat(client):
+    items = client.get("/api/library?per_page=60").get_json()["items"]
+    first, second = items[:2]
+    for item in (first, second):
+        response = client.patch(f"/api/library/{item['id']}", json={"status": "watchlist"})
+        assert response.status_code == 200
+
+    picked = client.get(f"/api/library/random?status=watchlist&exclude_id={first['id']}")
+    assert picked.status_code == 200
+    picked_item = picked.get_json()
+    assert picked_item["watch"]["status"] == "watchlist"
+    assert picked_item["id"] != first["id"]
+
+    filtered = client.get(f"/api/library/random?status=watchlist&type={first['media_type']}")
+    assert filtered.status_code == 200
+    assert filtered.get_json()["media_type"] == first["media_type"]
+
+    exact = client.get(f"/api/library/random?status=watchlist&q={first['title']}&exclude_id={first['id']}")
+    assert exact.status_code == 200
+    assert exact.get_json()["id"] == first["id"]
+    assert client.get("/api/library/random?status=watchlist&q=definitely-not-a-title").status_code == 404
+
+
 def test_history_combines_movies_and_episodes_with_filters_and_pagination(client):
     history = client.get("/api/history?per_page=60").get_json()
     assert history["total"] == 11

@@ -179,6 +179,38 @@ def library():
     )
 
 
+@api_bp.get("/library/random")
+def random_library_item():
+    user = _user()
+    query = (
+        WatchEntry.query.options(selectinload(WatchEntry.media))
+        .join(WatchEntry.media)
+        .filter(WatchEntry.user_id == user.id)
+    )
+    status = request.args.get("status")
+    media_type = request.args.get("type")
+    search = request.args.get("q", "").strip()
+    exclude_id = request.args.get("exclude_id", type=int)
+    if status and status != "all":
+        if status == "current":
+            query = query.filter(WatchEntry.status.in_(["watching", "rewatching"]))
+        else:
+            query = query.filter(WatchEntry.status == status)
+    if media_type and media_type != "all":
+        query = query.filter(Media.media_type == media_type)
+    if search:
+        query = query.filter(or_(Media.title.ilike(f"%{search}%"), Media.original_title.ilike(f"%{search}%")))
+
+    entry = None
+    if exclude_id:
+        entry = query.filter(Media.id != exclude_id).order_by(func.random()).first()
+    if not entry:
+        entry = query.order_by(func.random()).first()
+    if not entry:
+        return jsonify({"error": "Bu filtrede seçilebilecek bir yapım yok."}), 404
+    return jsonify(media_card(entry, user.id))
+
+
 @api_bp.get("/library/<int:media_id>")
 def library_detail(media_id):
     entry, error = _entry_or_404(media_id)

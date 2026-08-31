@@ -13,6 +13,7 @@ export async function api(path, options = {}) {
 }
 
 export const getLibrary = (params = '') => api(`/library${params}`)
+export const getRandomLibrary = (params = '') => api(`/library/random${params}`)
 export const getHistory = (params = '') => api(`/history${params}`)
 export const getHistoryCalendar = (params = '') => api(`/history/calendar${params}`)
 export const getMedia = (id) => api(`/library/${id}`)

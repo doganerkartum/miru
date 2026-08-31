@@ -1,8 +1,9 @@
-import { Film, Grid3X3, Search, SlidersHorizontal } from 'lucide-react'
+import { ArrowRight, Film, Grid3X3, LoaderCircle, RefreshCw, Search, Shuffle, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useLocation, useSearchParams } from '../router'
-import { getLibrary, updateMedia } from '../api'
+import { Link, useLocation, useSearchParams } from '../router'
+import { getLibrary, getRandomLibrary, updateMedia } from '../api'
 import MediaCard from '../components/MediaCard'
+import Poster from '../components/Poster'
 import { ErrorState, Loading } from '../components/Loading'
 import { useToast } from '../components/Toast'
 import { useI18n } from '../i18n'
@@ -17,6 +18,8 @@ export default function Library() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
+  const [randomPick, setRandomPick] = useState(null)
+  const [picking, setPicking] = useState(false)
   const [query, setQuery] = useState(searchParams.get('q') || '')
   const requestId = useRef(0)
   const routeStatus = pathname.split('/')[2]
@@ -63,6 +66,18 @@ export default function Library() {
     return () => clearTimeout(id)
   }, [load])
   useEffect(() => setData(null), [status, type])
+  useEffect(() => setRandomPick(null), [status, type, query])
+  useEffect(() => {
+    if (!randomPick) return undefined
+    const previousOverflow = document.body.style.overflow
+    const closeOnEscape = (event) => event.key === 'Escape' && setRandomPick(null)
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [randomPick])
 
   const setType = (value) => {
     const next = new URLSearchParams(searchParams)
@@ -86,6 +101,18 @@ export default function Library() {
     } catch (err) { toast(err.message, 'error') }
   }
 
+  const pickRandom = async () => {
+    setPicking(true)
+    try {
+      const params = new URLSearchParams({ status: 'watchlist' })
+      if (type !== 'all') params.set('type', type)
+      if (query.trim()) params.set('q', query.trim())
+      if (randomPick?.id) params.set('exclude_id', String(randomPick.id))
+      setRandomPick(await getRandomLibrary(`?${params}`))
+    } catch (err) { toast(err.message, 'error') }
+    finally { setPicking(false) }
+  }
+
   return (
     <div className="page library-page">
       <div className="page-heading">
@@ -94,7 +121,10 @@ export default function Library() {
           <h1>{config.title}</h1>
           <p>{config.description}</p>
         </div>
-        <div className="library-count"><Grid3X3 size={18} /><strong>{data?.total ?? '—'}</strong><span>{t('library.count')}</span></div>
+        <div className="library-heading-actions">
+          {status === 'watchlist' && <button className="button primary random-pick-trigger" disabled={!data?.total || loading || picking} onClick={pickRandom}>{picking ? <LoaderCircle className="spin" size={17} /> : <Shuffle size={17} />} {t(picking ? 'library.randomPicking' : 'library.randomPick')}</button>}
+          <div className="library-count"><Grid3X3 size={18} /><strong>{data?.total ?? '—'}</strong><span>{t('library.count')}</span></div>
+        </div>
       </div>
 
       <div className="filter-panel library-filters">
@@ -111,6 +141,27 @@ export default function Library() {
       ) : (
         <div className="empty-state"><div className="empty-icon"><Film /></div><h3>{config.empty}</h3><p>{t('library.emptyHint')}</p></div>
       )}
+      {randomPick && <WatchlistPicker item={randomPick} typeLabel={typeLabels[randomPick.media_type]} picking={picking} onAgain={pickRandom} onClose={() => setRandomPick(null)} t={t} />}
     </div>
   )
+}
+
+function WatchlistPicker({ item, typeLabel, picking, onAgain, onClose, t }) {
+  const backdrop = item.backdrop_url || item.poster_url
+  return <div className="watchlist-picker-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <section className="watchlist-picker" role="dialog" aria-modal="true" aria-labelledby="watchlist-picker-title" style={{ '--picker-backdrop': backdrop ? `url(${backdrop})` : 'none' }}>
+      <button className="watchlist-picker-close" type="button" onClick={onClose} aria-label={t('library.randomClose')}><X size={20} /></button>
+      <div className="watchlist-picker-poster"><Poster src={item.poster_url} alt={item.title} /></div>
+      <div className="watchlist-picker-copy">
+        <span className="eyebrow"><Sparkles size={14} /> {t('library.randomEyebrow')}</span>
+        <h2 id="watchlist-picker-title">{item.title}</h2>
+        <div className="watchlist-picker-meta"><span className={`type-pill ${item.media_type}`}>{typeLabel}</span><span>{item.release_date?.slice(0, 4) || t('common.noDate')}</span>{item.vote_average > 0 && <span><Star size={13} fill="currentColor" /> {Number(item.vote_average).toFixed(1)}</span>}</div>
+        <p>{item.overview || t('library.randomNoDescription')}</p>
+        <div className="watchlist-picker-actions">
+          <Link className="button primary" to={`/library/${item.id}`}>{t('library.randomDetails')} <ArrowRight size={17} /></Link>
+          <button className="button secondary" type="button" disabled={picking} onClick={onAgain}>{picking ? <LoaderCircle className="spin" size={17} /> : <RefreshCw size={17} />} {t('library.randomAgain')}</button>
+        </div>
+      </div>
+    </section>
+  </div>
 }

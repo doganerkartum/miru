@@ -30,6 +30,7 @@ The application currently runs as a single-user system. User-owned data is store
 - Season- and episode-level progress for TV shows and anime
 - Single-episode, full-season, and full-title bulk progress controls
 - One-click action for marking the next episode as watched from the dashboard
+- Filter-aware random picker for choosing what to watch next from the watchlist
 - Automatic move to Completed when every episode has been watched
 - Automatic episode completion when a title is manually set to Completed
 
