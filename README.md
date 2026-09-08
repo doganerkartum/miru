@@ -20,6 +20,19 @@ The application currently runs as a single-user system. User-owned data is store
 
 ## Features
 
+### Personal home and quick search
+
+- Cinematic spotlight featuring up to six currently watched titles, ordered by the latest episode activity
+- One-click next-episode tracking, live progress, and direct links to title details
+- Seven-day activity chart with clickable days and a consecutive-day streak
+- Watchlist suggestions based on genres you personally rated at least 7/10, with visible recommendation reasons
+- Time and media-type filters for tonight's picks; shows and anime use one episode's runtime
+- A compact 45-day release preview that excludes episodes already marked watched
+- Global library search with `Ctrl+K` (`Cmd+K` on macOS), arrow-key navigation, Enter, and Escape
+- Direct navigation to library titles, page shortcuts, and a handoff to Discover for online searches
+
+Suggestions use your existing library, not an external AI service, and require no new API key. Unknown runtimes are only included when no time limit is selected. Activity represents dated watch records, including bulk marks; it is not a session-duration log. Episode activity days use UTC, matching the history filters, while movie entries retain their selected calendar date. Undated imported progress contributes to totals but not daily activity or streaks. A streak remains active through today when the most recent active day was yesterday.
+
 ### Library and progress tracking
 
 - Separate media types for movies, TV shows, and anime
@@ -296,6 +309,7 @@ A successful frontend build is written to `frontend/dist`.
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | `GET` | `/api/health` | Backend health check |
+| `GET` | `/api/dashboard` | Personal home, recent activity, watchlist suggestions, and upcoming preview |
 | `GET` | `/api/library` | Paginated and filtered library |
 | `POST` | `/api/library` | Add a title to the library |
 | `GET` | `/api/library/:id` | Title, season, and episode details |
@@ -320,6 +334,7 @@ watchtrack/
 |   |   |-- importers/              TV Time GDPR importer
 |   |   |-- services/               TMDB, Jikan, TVMaze, and AniList clients
 |   |   |-- api.py                  REST API endpoints
+|   |   |-- dashboard.py            Read-only personal home summary and preference ranking
 |   |   |-- commands.py             Flask CLI commands
 |   |   |-- models.py               SQLAlchemy database models
 |   |   |-- seed.py                 Demo data generation

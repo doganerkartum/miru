@@ -5,12 +5,19 @@ import { ErrorState, Loading } from '../components/Loading'
 import Poster from '../components/Poster'
 import { formatDate } from '../constants'
 import { useI18n } from '../i18n'
-import { Link } from '../router'
+import { Link, useSearchParams } from '../router'
 
 export default function History() {
   const { locale, t, typeLabels } = useI18n()
+  const [params, setParams] = useSearchParams()
+  const dateParam = params.get('date') || ''
+  const selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && !Number.isNaN(Date.parse(dateParam)) && new Date(dateParam).toISOString().slice(0, 10) === dateParam ? dateParam : ''
+  const setSelectedDate = (date) => {
+    const next = new URLSearchParams(params)
+    date ? next.set('date', date) : next.delete('date')
+    setParams(next)
+  }
   const [type, setType] = useState('all')
-  const [selectedDate, setSelectedDate] = useState('')
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -60,6 +67,7 @@ export default function History() {
   useEffect(() => {
     setData(null)
     load(1)
+    return () => { requestId.current++ }
   }, [load])
 
   const groups = useMemo(() => {
@@ -99,6 +107,7 @@ export default function History() {
       </div>
     </div>
 
+    {selectedDate && <div className="history-selected-date"><span>{formatDate(selectedDate, { day: 'numeric', month: 'long', year: 'numeric' }, locale)}</span><button onClick={() => setSelectedDate('')} aria-label={t('history.clearDate')}>×</button></div>}
     {error ? <ErrorState message={error} retry={() => load(1)} /> : loading && !data ? <Loading rows={4} /> : data?.items.length ? <>
       <div className="history-timeline">{groups.map(([day, items]) => <section className="history-day" key={day}>
         <div className="history-date"><strong>{new Date(`${day}T12:00:00`).getDate()}</strong><div><span>{formatDate(day, { weekday: 'long' }, locale)}</span><small>{formatDate(day, { month: 'long', year: 'numeric' }, locale)}</small></div></div>

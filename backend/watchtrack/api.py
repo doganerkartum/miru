@@ -53,6 +53,12 @@ def meta():
     )
 
 
+@api_bp.get("/dashboard")
+def dashboard():
+    from .dashboard import build_dashboard
+    return jsonify(build_dashboard(_user().id))
+
+
 @api_bp.get("/library")
 def library():
     user = _user()

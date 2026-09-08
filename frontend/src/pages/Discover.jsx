@@ -1,6 +1,6 @@
 import { ArrowRight, Check, Clapperboard, Compass, Film, LoaderCircle, Plus, Search, Sparkles, Star, Tv2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link } from '../router'
+import { Link, useLocation } from '../router'
 import { addMedia, api, searchMedia } from '../api'
 import Poster from '../components/Poster'
 import { useToast } from '../components/Toast'
@@ -26,7 +26,9 @@ const FRANCHISES = [
 
 export default function Discover() {
   const { statusLabels, t, typeLabels } = useI18n()
-  const [query, setQuery] = useState('')
+  const location = useLocation()
+  const urlQuery = new URLSearchParams(location.search).get('q') || ''
+  const [query, setQuery] = useState(urlQuery)
   const [type, setType] = useState('all')
   const [results, setResults] = useState([])
   const [warnings, setWarnings] = useState([])
@@ -37,21 +39,24 @@ export default function Discover() {
   const input = useRef(null)
 
   useEffect(() => { api('/meta').then(setMeta).catch(() => {}) }, [])
+  useEffect(() => { setQuery(new URLSearchParams(location.search).get('q') || ''); setType('all') }, [location])
   useEffect(() => {
-    if (query.trim().length < 2) { setResults([]); setWarnings([]); return undefined }
+    let live = true
+    setResults([]); setWarnings([]); setLoading(query.trim().length >= 2)
+    if (query.trim().length < 2) return undefined
     const timer = setTimeout(async () => {
-      setLoading(true)
       try {
         const data = await searchMedia(query, type)
+        if (!live) return
         setResults(data.results)
         setWarnings(data.warnings || [])
       } catch (err) {
-        toast(err.message, 'error')
+        if (live) toast(err.message, 'error')
       } finally {
-        setLoading(false)
+        if (live) setLoading(false)
       }
     }, 450)
-    return () => clearTimeout(timer)
+    return () => { live = false; clearTimeout(timer) }
   }, [query, type, toast])
 
   const chooseCollection = ({ query: nextQuery, type: nextType }) => {

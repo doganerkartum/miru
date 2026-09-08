@@ -1,8 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { STATUS_LABELS_BY_LANGUAGE, TYPE_LABELS_BY_LANGUAGE } from './constants'
+import { experienceMessages } from './experience-i18n'
 
 const messages = {
   tr: {
+    ...experienceMessages.tr,
     'nav.home': 'Ana Sayfa', 'nav.favorites': 'Favoriler', 'nav.favoritesShort': 'Favori', 'nav.current': 'Güncel İzlenenler', 'nav.currentShort': 'Güncel', 'nav.watchlist': 'İzlenecekler', 'nav.completed': 'İzlenmişler', 'nav.discover': 'Keşfet', 'nav.upcoming': 'Yaklaşanlar', 'nav.stats': 'İstatistikler',
     'nav.history': 'Geçmiş', 'nav.historyShort': 'Geçmiş',
     'brand.subtitle': 'kişisel arşiv', 'theme.light': 'Açık tema', 'theme.dark': 'Koyu tema', 'profile.me': 'Ben', 'profile.local': 'Yerel profil', 'menu.close': 'Menüyü kapat', 'menu.open': 'Menü', 'search': 'Ara', 'language.switch': 'Switch to English',
@@ -22,6 +24,7 @@ const messages = {
     'upcoming.eyebrow': 'Yayın takvimi', 'upcoming.title': 'Yaklaşan bölümler', 'upcoming.description': 'Takip ettiğin yapımların sıradaki yayınları.', 'upcoming.days30': '30 gün', 'upcoming.months3': '3 ay', 'upcoming.months6': '6 ay', 'upcoming.empty': 'Takvim şu an sakin', 'upcoming.emptyText': "Seçilen aralıkta yayın tarihi belli yeni bir bölüm yok. Canlı API'den devam eden bir dizi veya anime eklediğinde burada otomatik görünür.", 'upcoming.discover': 'Yeni yapım keşfet',
   },
   en: {
+    ...experienceMessages.en,
     'nav.home': 'Home', 'nav.favorites': 'Favorites', 'nav.favoritesShort': 'Favorites', 'nav.current': 'Currently Watching', 'nav.currentShort': 'Current', 'nav.watchlist': 'Watchlist', 'nav.completed': 'Watched', 'nav.discover': 'Discover', 'nav.upcoming': 'Upcoming', 'nav.stats': 'Statistics',
     'nav.history': 'History', 'nav.historyShort': 'History',
     'brand.subtitle': 'personal library', 'theme.light': 'Light theme', 'theme.dark': 'Dark theme', 'profile.me': 'Me', 'profile.local': 'Local profile', 'menu.close': 'Close menu', 'menu.open': 'Menu', 'search': 'Search', 'language.switch': 'Türkçeye geç',

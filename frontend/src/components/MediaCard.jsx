@@ -4,7 +4,7 @@ import { Link } from '../router'
 import { useI18n } from '../i18n'
 import Poster from './Poster'
 
-export default function MediaCard({ item, onStatus, onWatchNext, onFavorite }) {
+export default function MediaCard({ item, onStatus, onWatchNext, onFavorite, disabled = false }) {
   const { statusLabels, typeLabels, t } = useI18n()
   const [markingNext, setMarkingNext] = useState(false)
   const [savingFavorite, setSavingFavorite] = useState(false)
@@ -35,7 +35,7 @@ export default function MediaCard({ item, onStatus, onWatchNext, onFavorite }) {
           <Link to={`/library/${item.id}`}><h3>{item.title}</h3></Link>
           {onFavorite && <button
             className={`favorite-button ${item.watch.is_favorite ? 'active' : ''}`}
-            disabled={savingFavorite}
+            disabled={disabled || savingFavorite}
             onClick={toggleFavorite}
             aria-pressed={Boolean(item.watch.is_favorite)}
             aria-label={t(item.watch.is_favorite ? 'card.removeFavorite' : 'card.addFavorite', { title: item.title })}
@@ -59,7 +59,7 @@ export default function MediaCard({ item, onStatus, onWatchNext, onFavorite }) {
         {onWatchNext && nextEpisode && (
           <button
             className="next-episode-button"
-            disabled={markingNext}
+            disabled={disabled || markingNext}
             onClick={markNextWatched}
             title={nextEpisode.name}
             aria-label={t('card.nextEpisodeAria', { title: item.title, season: nextEpisode.season_number, episode: nextEpisode.episode_number })}
@@ -69,7 +69,7 @@ export default function MediaCard({ item, onStatus, onWatchNext, onFavorite }) {
           </button>
         )}
         {onStatus && (
-          <select className="card-status" value={item.watch.status} onChange={(event) => onStatus(item.id, event.target.value)} aria-label={t('card.changeStatus', { title: item.title })}>
+          <select className="card-status" disabled={disabled} value={item.watch.status} onChange={(event) => onStatus(item.id, event.target.value)} aria-label={t('card.changeStatus', { title: item.title })}>
             {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         )}

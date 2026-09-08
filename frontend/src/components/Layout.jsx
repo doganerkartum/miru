@@ -2,6 +2,7 @@ import { BarChart3, Bookmark, CalendarDays, CheckCircle2, Compass, History, Lang
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from '../router'
 import { useI18n } from '../i18n'
+import QuickSearch from './QuickSearch'
 
 const NAV = [
   { to: '/', labelKey: 'nav.home', icon: LayoutDashboard, end: true },
@@ -26,6 +27,7 @@ const MOBILE_NAV = [
 export default function Layout({ children }) {
   const [theme, setTheme] = useState(() => localStorage.getItem('watchtrack-theme') || 'dark')
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const location = useLocation()
   const { language, t, toggleLanguage } = useI18n()
 
@@ -34,6 +36,16 @@ export default function Layout({ children }) {
     localStorage.setItem('watchtrack-theme', theme)
   }, [theme])
   useEffect(() => setMobileOpen(false), [location.pathname])
+  useEffect(() => {
+    const shortcut = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSearchOpen((open) => !open)
+      }
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [])
 
   const renderNav = (items) => items.map(({ to, labelKey, icon: Icon, end }) => (
     <NavLink to={to} end={end} key={to} className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}>
@@ -43,8 +55,10 @@ export default function Layout({ children }) {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#watchtrack-main">{t('quick.skip')}</a>
       <aside className={`sidebar ${mobileOpen ? 'open' : ''}`}>
         <div className="brand"><span className="brand-mark"><PlayBrand /></span><div><strong>WatchTrack</strong><small>{t('brand.subtitle')}</small></div></div>
+        <button className="sidebar-search" onClick={() => setSearchOpen(true)} aria-label={t('quick.open')}><Search size={16} /><span>{t('quick.open')}</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
         <nav>{renderNav(NAV)}</nav>
         <div className="sidebar-bottom">
           <button className="language-button" onClick={toggleLanguage} aria-label={t('language.switch')}>
@@ -58,15 +72,16 @@ export default function Layout({ children }) {
         </div>
       </aside>
       {mobileOpen && <button className="sidebar-backdrop" onClick={() => setMobileOpen(false)} aria-label={t('menu.close')} />}
-      <main className="main-content">
+      <main className="main-content" id="watchtrack-main" tabIndex={-1}>
         <header className="mobile-header">
           <button onClick={() => setMobileOpen(!mobileOpen)} aria-label={t('menu.open')}>{mobileOpen ? <X /> : <Menu />}</button>
           <div className="mobile-brand"><PlayBrand /> WatchTrack</div>
-          <NavLink to="/discover" aria-label={t('search')}><Search /></NavLink>
+          <button onClick={() => setSearchOpen(true)} aria-label={t('quick.open')}><Search /></button>
         </header>
         {children}
       </main>
       <nav className="bottom-nav">{renderNav(MOBILE_NAV)}</nav>
+      {searchOpen && <QuickSearch onClose={() => setSearchOpen(false)} />}
     </div>
   )
 }

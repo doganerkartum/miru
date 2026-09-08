@@ -1,119 +1,161 @@
-import { ArrowRight, CalendarDays, Clapperboard, Clock3, Film, PlayCircle, Search, Sparkles } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
-import { Link } from '../router'
-import { api, getLibrary, updateEpisode, updateMedia } from '../api'
-import MediaCard from '../components/MediaCard'
+import { ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Film, Flame, Pause, Play, Search, Sparkles, Star, Tv2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, updateEpisode, updateMedia } from '../api'
 import { ErrorState, Loading } from '../components/Loading'
+import MediaCard from '../components/MediaCard'
+import Poster from '../components/Poster'
+import { useToast } from '../components/Toast'
 import { formatDate } from '../constants'
 import { useI18n } from '../i18n'
-import { useToast } from '../components/Toast'
+import { Link } from '../router'
 
-const HERO_BACKDROPS = [
-  'https://image.tmdb.org/t/p/w1280/xOMo8BRK7PfcJv9JCnx7s5hj0PX.jpg',
-  'https://image.tmdb.org/t/p/w1280/3lBDg3i6nn5R2NKFCJ6oKyUo2j5.jpg',
-  'https://image.tmdb.org/t/p/w1280/8BTsTfln4jlQrLXUBquXJ0ASQy9.jpg',
-  'https://image.tmdb.org/t/p/w1280/x2RS3uTcsJJ9IfjNPcgDmukoEcQ.jpg',
-  'https://image.tmdb.org/t/p/w1280/Ab8mkHmkYADjU7wQiOkia9BzGvS.jpg',
-]
+function episodeLabel(episode, short) {
+  return `S${String(episode.season_number).padStart(2, '0')} · ${short}${String(episode.episode_number).padStart(2, '0')}`
+}
+
+function SpotlightArt({ src }) {
+  const [failed, setFailed] = useState(false)
+  return <div className="spotlight-art" aria-hidden="true">{src && !failed && <img src={src} alt="" decoding="async" onError={() => setFailed(true)} />}</div>
+}
 
 export default function Dashboard() {
-  const { locale, t } = useI18n()
+  const { t, locale, typeLabels } = useI18n()
   const toast = useToast()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
-  const [heroBackdrop, setHeroBackdrop] = useState(0)
+  const [active, setActive] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [budget, setBudget] = useState(0)
+  const [type, setType] = useState('all')
+  const request = useRef(0)
+  const action = useRef(false)
   const load = useCallback(async () => {
+    const id = ++request.current
     try {
-      setError('')
-      const [current, completed, stats, upcoming] = await Promise.all([
-        getLibrary('?status=current&per_page=4'),
-        getLibrary('?status=completed&per_page=4'),
-        api('/stats'),
-        api('/upcoming?days=45'),
-      ])
-      setData({ current, completed, stats, upcoming })
-    } catch (err) { setError(err.message) }
+      const result = await api('/dashboard')
+      if (id === request.current) { setData(result); setError('') }
+    } catch (err) { if (id === request.current) setError(err.message) }
   }, [])
-  useEffect(() => { load() }, [load])
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setHeroBackdrop((current) => (current + 1) % HERO_BACKDROPS.length)
-    }, 6800)
-    return () => window.clearInterval(timer)
-  }, [])
+    load()
+    const refresh = () => { if (!document.hidden && !action.current) load() }
+    document.addEventListener('visibilitychange', refresh)
+    return () => { request.current++; document.removeEventListener('visibilitychange', refresh) }
+  }, [load])
 
-  const watchNext = async (item) => {
-    const episode = item.next_episode
-    try {
-      await updateEpisode(episode.id, { watched: true })
-      toast(t('card.nextWatched', { season: episode.season_number, episode: episode.episode_number }))
-      await load()
-    } catch (err) { toast(err.message, 'error') }
+  const featured = data?.current || []
+  const index = active % (featured.length || 1)
+  const selected = featured[index]
+  useEffect(() => {
+    if (paused || focused || hovered || busy || featured.length < 2) return undefined
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const timer = setInterval(() => {
+      if (!document.hidden && !motion.matches) setActive((value) => value + 1)
+    }, 10000)
+    return () => clearInterval(timer)
+  }, [paused, focused, hovered, busy, featured.length])
+
+  const mutate = async (operation, message) => {
+    if (action.current) return
+    action.current = true
+    setBusy(true)
+    try { await operation(); toast(message); await load() }
+    catch (err) { toast(err.message, 'error') }
+    finally { action.current = false; setBusy(false) }
   }
-
-  const toggleFavorite = async (item, isFavorite) => {
-    try {
-      await updateMedia(item.id, { is_favorite: isFavorite })
-      toast(t(isFavorite ? 'library.favoriteAdded' : 'library.favoriteRemoved', { title: item.title }))
-      await load()
-    } catch (err) { toast(err.message, 'error') }
-  }
-
-  if (error) return <Page><ErrorState message={error} retry={load} /></Page>
-  if (!data) return <Page><Loading /></Page>
-  const continueItems = data.current.items
-  const recent = data.completed.items
-
-  return (
-    <Page>
-      <section className="dashboard-hero">
-        <div className="dashboard-hero-backdrops" aria-hidden="true">
-          {HERO_BACKDROPS.map((image, index) => <span className={heroBackdrop === index ? 'active' : ''} style={{ backgroundImage: `url(${image})` }} key={image} />)}
-        </div>
-        <div className="hero-copy">
-          <span className="eyebrow"><Sparkles size={15} /> {t('dashboard.eyebrow')}</span>
-          <h1>{t('dashboard.title')}</h1>
-          <p>{t('dashboard.description')}</p>
-          <div className="hero-actions"><Link className="button primary" to="/library/current"><PlayCircle size={18} /> {t('dashboard.continue')}</Link><Link className="button glass" to="/discover"><Search size={18} /> {t('dashboard.find')}</Link></div>
-        </div>
-        <div className="hero-orbit" aria-hidden="true"><div className="orbit-card one" /><div className="orbit-card two" /><div className="orbit-glow" /></div>
-      </section>
-
-      <section className="quick-stats">
-        <Stat icon={Clapperboard} value={data.stats.total_episodes} label={t('stats.watchedEpisodes')} tone="violet" />
-        <Stat icon={Film} value={data.stats.total_movies} label={t('stats.watchedMovies')} tone="orange" />
-        <Stat icon={Clock3} value={`${data.stats.total_hours} ${t('common.hourShort')}`} label={t('dashboard.totalTime')} tone="cyan" />
-        <Stat icon={Sparkles} value={data.stats.average_rating ?? '—'} label={t('stats.averageRating')} tone="pink" />
-      </section>
-
-      <Section title={t('dashboard.continue')} subtitle={t('dashboard.continueSubtitle')} link="/library/current" viewAll={t('dashboard.viewAll')}>
-        {continueItems.length ? <div className="media-grid compact-grid">{continueItems.map((item) => <MediaCard item={item} onWatchNext={watchNext} onFavorite={toggleFavorite} key={item.id} />)}</div> : <MiniEmpty text={t('dashboard.currentEmpty')} />}
-      </Section>
-
-      <div className="dashboard-split">
-        <Section title={t('dashboard.upcoming')} subtitle={t('dashboard.upcomingSubtitle')} link="/upcoming" viewAll={t('dashboard.viewAll')} compact>
-          <div className="upcoming-mini-list">
-            {data.upcoming.items.slice(0, 4).map((item) => (
-              <Link className="upcoming-mini" to={`/library/${item.media_id}`} key={`${item.media_id}-${item.season_number}-${item.episode_number}`}>
-                <div className="date-tile"><strong>{new Date(`${item.air_date}T12:00:00`).getDate()}</strong><span>{formatDate(item.air_date, { month: 'short' }, locale)}</span></div>
-                <div><strong>{item.title}</strong><span>S{item.season_number} · {t('common.episodeShort')}{item.episode_number} — {item.episode_name}</span></div>
-                <ArrowRight size={17} />
-              </Link>
-            ))}
-            {!data.upcoming.items.length && <MiniEmpty icon={CalendarDays} text={t('dashboard.upcomingEmpty')} />}
-          </div>
-        </Section>
-        <Section title={t('dashboard.recent')} subtitle={t('dashboard.recentSubtitle')} link="/library/completed" viewAll={t('dashboard.viewAll')} compact>
-          <div className="recent-list">
-            {recent.map((item) => <Link to={`/library/${item.id}`} className="recent-row" key={item.id}><img src={item.poster_url} alt="" /><div><strong>{item.title}</strong><span>{item.watch.watched_at ? formatDate(item.watch.watched_at, undefined, locale) : t('dashboard.completed')}</span></div><b>{item.watch.rating || '—'}</b></Link>)}
-          </div>
-        </Section>
-      </div>
-    </Page>
+  const watchNext = (item) => mutate(
+    () => updateEpisode(item.next_episode.id, { watched: true }),
+    t('card.nextWatched', { season: item.next_episode.season_number, episode: item.next_episode.episode_number }),
   )
-}
+  const favorite = (item, value) => mutate(
+    () => updateMedia(item.id, { is_favorite: value }),
+    t(value ? 'library.favoriteAdded' : 'library.favoriteRemoved', { title: item.title }),
+  )
 
-function Page({ children }) { return <div className="page dashboard-page">{children}</div> }
-function Stat({ icon: Icon, value, label, tone }) { return <div className="stat-card"><span className={`stat-icon ${tone}`}><Icon size={21} /></span><div><strong>{value}</strong><span>{label}</span></div></div> }
-function Section({ title, subtitle, link, viewAll, children, compact = false }) { return <section className={`content-section ${compact ? 'compact-section' : ''}`}><div className="section-heading"><div><h2>{title}</h2><p>{subtitle}</p></div>{link && <Link to={link}>{viewAll} <ArrowRight size={16} /></Link>}</div>{children}</section> }
-function MiniEmpty({ icon: Icon = Sparkles, text }) { return <div className="mini-empty"><Icon size={24} /><span>{text}</span></div> }
+  if (!data) return <div className="page home-page">{error ? <ErrorState message={error} retry={load} /> : <Loading />}</div>
+  const number = (value) => new Intl.NumberFormat(locale).format(value)
+  const picks = data.watchlist.filter((item) => (type === 'all' || item.media_type === type)
+    && (!budget || (item.pick_runtime > 0 && item.pick_runtime <= budget))).slice(0, 3)
+  const next = selected?.next_episode
+  const maxActivity = Math.max(1, ...data.activity.days.map((day) => day.count))
+
+  return <div className="page home-page">
+    <header className="home-heading">
+      <div><span className="home-kicker">{formatDate(data.activity.today, { weekday: 'long', day: 'numeric', month: 'long' }, locale)}</span><h1>{t('home.heading')}</h1></div>
+      <Link className="home-discover-link" to="/discover">{t('home.discover')} <ArrowRight size={18} /></Link>
+    </header>
+    {error && <div className="home-refresh-error" role="alert">{error} <button onClick={load}>{t('error.retry')}</button></div>}
+
+    <div className="home-top-grid">
+      <section className="spotlight" aria-label={t('home.spotlight')} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onFocus={() => setFocused(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}>
+        {selected && <SpotlightArt key={`${selected.id}-${selected.backdrop_url || selected.poster_url}`} src={selected.backdrop_url || selected.poster_url} />}
+        <div className="spotlight-shade" />
+        <div className="spotlight-copy">
+          <span className="spotlight-badge"><span /> {t(selected ? 'home.resume' : 'home.yourNextStory')}</span>
+          <h2>{selected?.title || t('home.emptyTitle')}</h2>
+          {selected && <div className="spotlight-meta"><span>{typeLabels[selected.media_type]}</span><span>{selected.release_date?.slice(0, 4)}</span>{selected.watch.rating && <span><Star size={14} /> {selected.watch.rating} / 10</span>}</div>}
+          <p>{selected?.overview || t(selected ? 'home.resumeHint' : 'home.emptyHint')}</p>
+          {next && <div className="spotlight-episode"><span>{episodeLabel(next, t('common.episodeShort'))}</span><span>{next.name}</span></div>}
+          <div className="spotlight-actions">
+            {next && <button className="button primary" disabled={busy} onClick={() => watchNext(selected)}><Check size={18} /> {t('home.markNext')}</button>}
+            <Link className={`button ${next ? 'spotlight-detail' : 'primary'}`} to={selected ? `/library/${selected.id}` : '/discover'}>{selected ? <Play size={16} /> : <Search size={16} />}{t(selected ? 'home.details' : 'home.discover')}</Link>
+          </div>
+        </div>
+        <div className="spotlight-bottom">
+          {selected?.media_type !== 'movie' && selected?.total_episodes > 0 ? <div className="spotlight-progress"><span>{t('card.episodes', { watched: selected.watched_episodes, total: selected.total_episodes })}</span><div><span style={{ width: `${Math.min(100, selected.progress_percent)}%` }} /></div></div> : <span />}
+          {featured.length > 1 && <div className="spotlight-controls">
+            <button aria-label={t('home.previous')} onClick={() => setActive((index + featured.length - 1) % featured.length)}><ChevronLeft size={18} /></button>
+            <span>{String(index + 1).padStart(2, '0')} <i>/ {String(featured.length).padStart(2, '0')}</i></span>
+            <button aria-label={t(paused ? 'home.play' : 'home.pause')} onClick={() => setPaused(!paused)}>{paused ? <Play size={14} /> : <Pause size={14} />}</button>
+            <button aria-label={t('home.next')} onClick={() => setActive(index + 1)}><ChevronRight size={18} /></button>
+          </div>}
+        </div>
+      </section>
+
+      <section className="rhythm-panel">
+        <div className="home-panel-label"><span>{t('home.yourRhythm')}</span><span className="rhythm-live" /></div>
+        <div className="rhythm-total"><strong>{number(data.activity.total)}</strong><span>{t('home.entries')}<small>{t('home.lastSeven')}</small></span></div>
+        <div className="rhythm-chart" aria-label={t('home.activityChart')}>
+          {data.activity.days.map((day) => <Link key={day.date} to={`/history?date=${day.date}`} className={day.date === data.activity.today ? 'today' : ''} aria-label={t('history.dayActivity', { date: day.date, count: day.count })} title={t('history.dayActivity', { date: day.date, count: day.count })}>
+            <span className="rhythm-bar"><span style={{ height: `${Math.max(4, day.count / maxActivity * 100)}%` }} data-empty={day.count === 0} /></span><small>{formatDate(day.date, { weekday: 'short' }, locale)}</small>
+          </Link>)}
+        </div>
+        <div className="rhythm-streak"><span><Flame size={19} /><strong>{t('home.streak', { count: data.activity.streak })}</strong></span><Link to="/history" aria-label={t('nav.history')}><ArrowRight size={19} /></Link></div>
+        <p className="rhythm-note">{t('home.activityNote')}</p>
+      </section>
+    </div>
+
+    <div className="home-metrics">
+      {[[Tv2, data.stats.total_episodes, 'dashboard.watchedEpisodes'], [Film, data.stats.total_movies, 'dashboard.watchedMovies'], [Clock3, `${number(data.stats.total_hours)} ${t('common.hourShort')}`, 'dashboard.totalTime'], [Star, data.stats.average_rating ?? '—', 'dashboard.averageRating']].map(([Icon, value, label]) => <Link to="/stats" key={label}><Icon size={20} /><div><strong>{typeof value === 'number' ? number(value) : value}</strong><span>{t(label)}</span></div><ArrowRight size={15} /></Link>)}
+    </div>
+
+    <section className="home-queue">
+      <div className="home-section-heading"><div><span className="home-kicker">{t('home.queue')}</span><h2>{t('dashboard.continue')}</h2></div><Link to="/library/current">{t('dashboard.viewAll')} <ArrowRight size={17} /></Link></div>
+      {featured.length ? <div className="home-poster-grid" aria-busy={busy}>{featured.map((item) => <MediaCard item={item} key={item.id} disabled={busy} onWatchNext={watchNext} onFavorite={favorite} />)}</div> : <div className="home-empty"><Play size={24} /><p>{t('dashboard.currentEmpty')}</p><Link to="/library/watchlist">{t('nav.watchlist')} <ArrowRight size={16} /></Link></div>}
+    </section>
+
+    <div className="home-bottom-grid">
+      <section className="tonight-panel">
+        <div className="home-section-heading"><div><span className="home-kicker"><Sparkles size={14} /> {t('home.fromWatchlist')}</span><h2>{t('home.tonight')}</h2></div><Link to="/library/watchlist" aria-label={t('nav.watchlist')}><ArrowRight size={19} /></Link></div>
+        <div className="tonight-filters"><div className="time-chips" role="group" aria-label={t('home.timeAvailable')}>{[0, 30, 60, 120].map((minutes) => <button key={minutes} aria-pressed={budget === minutes} onClick={() => setBudget(minutes)}>{minutes ? `≤ ${minutes} ${t('common.minuteShort')}` : t('home.anyTime')}</button>)}</div><select value={type} onChange={(e) => setType(e.target.value)} aria-label={t('library.type')}><option value="all">{t('common.all')}</option>{Object.entries(typeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+        <div className="tonight-list">{picks.map((item) => <article className="tonight-pick" key={item.id}>
+          <Link to={`/library/${item.id}`} aria-label={t('card.details', { title: item.title })}><Poster src={item.poster_url} alt={item.title} /></Link>
+          <div><Link to={`/library/${item.id}`}><h3>{item.title}</h3></Link><span>{typeLabels[item.media_type]}{item.pick_runtime ? ` · ${item.pick_runtime} ${t('common.minuteShort')}${item.media_type !== 'movie' ? ` / ${t('common.episode')}` : ''}` : ''}</span><small>{item.match_genre ? t('home.becauseGenre', { genre: item.match_genre }) : t('home.savedForLater')}</small></div>
+          <button disabled={busy} onClick={() => mutate(() => updateMedia(item.id, { status: 'watching' }), t('library.statusUpdated'))} aria-label={t('home.startTitle', { title: item.title })} title={t('home.start')}><Play size={18} /></button>
+        </article>)}</div>
+        {!picks.length && <div className="home-empty"><p>{t('home.noPicks')}</p><Link to="/discover">{t('home.discover')} <ArrowRight size={16} /></Link></div>}
+        <p className="home-footnote">{t('home.runtimeNote')}</p>
+      </section>
+
+      <section className="home-calendar">
+        <div className="home-section-heading"><div><span className="home-kicker"><CalendarDays size={14} /> {t('home.onCalendar')}</span><h2>{t('dashboard.upcoming')}</h2></div><Link to="/upcoming" aria-label={t('nav.upcoming')}><ArrowRight size={19} /></Link></div>
+        <div className="home-calendar-list">{data.upcoming.map((item) => <Link key={`${item.media_id}-${item.season_number}-${item.episode_number}`} to={`/library/${item.media_id}`}><div className="release-date"><small>{formatDate(item.air_date, { month: 'short' }, locale)}</small><strong>{formatDate(item.air_date, { day: '2-digit' }, locale)}</strong></div><div><h3>{item.title}</h3><span>{episodeLabel(item, t('common.episodeShort'))} · {typeLabels[item.media_type]}</span></div><ChevronRight size={17} /></Link>)}</div>
+        {!data.upcoming.length && <div className="home-empty"><CalendarDays size={28} /><p>{t('home.calendarEmpty')}</p></div>}
+      </section>
+    </div>
+    <footer className="home-footer"><span>WatchTrack <i>/</i> {t('home.libraryNote')}</span><span>{number(data.stats.library_size)} {t('common.production')}</span></footer>
+  </div>
+}

@@ -13,7 +13,7 @@ export default function App() {
   const normalizedPath = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname
   let page = <Dashboard />
   if (['/library', '/library/favorites', '/library/current', '/library/watchlist', '/library/completed', '/library/dropped'].includes(normalizedPath)) page = <Library />
-  else if (/^\/library\/\d+$/.test(normalizedPath)) page = <MediaDetail />
+  else if (/^\/library\/\d+$/.test(normalizedPath)) page = <MediaDetail key={normalizedPath} />
   else if (normalizedPath === '/discover') page = <Discover />
   else if (normalizedPath === '/history') page = <History />
   else if (normalizedPath === '/upcoming') page = <Upcoming />
