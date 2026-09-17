@@ -18,6 +18,16 @@ const item = {
 }
 
 describe('MediaCard next episode action', () => {
+  it('exposes the full title on hover without changing the details link', () => {
+    const title = 'I Was Reincarnated as the 7th Prince so I Can Take My Time Perfecting My Magical Ability'
+    render(<I18nProvider><BrowserRouter><MediaCard item={{ ...item, title }} /></BrowserRouter></I18nProvider>)
+
+    const titleLink = screen.getByRole('link', { name: title })
+    expect(titleLink).toHaveAttribute('title', title)
+    expect(titleLink).toHaveAttribute('href', '/library/1')
+    expect(titleLink).toHaveTextContent(title)
+  })
+
   it('marks the next episode with one click', async () => {
     const onWatchNext = vi.fn().mockResolvedValue(undefined)
     render(<I18nProvider><BrowserRouter><MediaCard item={item} onWatchNext={onWatchNext} /></BrowserRouter></I18nProvider>)

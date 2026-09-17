@@ -32,7 +32,7 @@ export default function MediaCard({ item, onStatus, onWatchNext, onFavorite, dis
       </Link>
       <div className="media-card-body">
         <div className="media-card-title-row">
-          <Link to={`/library/${item.id}`}><h3>{item.title}</h3></Link>
+          <Link to={`/library/${item.id}`} title={item.title}><h3>{item.title}</h3></Link>
           {onFavorite && <button
             className={`favorite-button ${item.watch.is_favorite ? 'active' : ''}`}
             disabled={disabled || savingFavorite}
