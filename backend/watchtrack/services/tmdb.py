@@ -19,8 +19,16 @@ def _get(path, **params):
         response = requests.get(f"{BASE_URL}{path}", params=params, timeout=12)
         response.raise_for_status()
         return response.json()
-    except requests.RequestException as exc:
-        raise TmdbError("TMDB servisine şu anda ulaşılamıyor.") from exc
+    except requests.RequestException:
+        # Request exceptions can contain a URL with the server-side API key.
+        raise TmdbError("TMDB servisine şu anda ulaşılamıyor.") from None
+
+
+def summary(external_id, media_type):
+    """Fetch catalogue metadata without downloading every season and episode."""
+    if media_type not in {'movie', 'tv'} or not str(external_id).isdigit():
+        raise TmdbError("Geçersiz TMDB içerik kimliği.")
+    return _get(f'/{media_type}/{external_id}')
 
 
 def search(query, media_type=None, page=1):

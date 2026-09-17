@@ -57,6 +57,8 @@ Suggestions use your existing library, not an external AI service, and require n
 
 ### Search, upcoming releases, and statistics
 
+- Live TMDB artwork for movies and TV shows, including older TV Time imports with missing posters
+- On-demand movie/TV detail descriptions and metadata from TMDB, without overwriting personal records
 - Movie and TV search through TMDB
 - MyAnimeList-based anime search through Jikan
 - Image-led discovery categories and one-tap franchise collections
@@ -190,6 +192,34 @@ TMDB_API_KEY=your_tmdb_api_key
 
 Restart the backend after changing the environment file.
 
+### Live catalogue and personal data
+
+The TMDB key is read only by Flask. Never put it in a `VITE_` variable, source file,
+or Git commit. The ignored local `backend/.env` is for development; use Azure App
+Service environment settings or a secret manager in production.
+
+With the key configured, library artwork is resolved lazily through the backend
+and redirected to TMDB's image CDN. No image files are downloaded to the server,
+and no poster backfill or re-import is required. Imported titles are matched by
+exact normalized title/original title and release year. A one-year festival/theatrical
+release difference is allowed for a unique movie match only when its runtime is
+within three minutes of the imported runtime. Ambiguous matches remain empty
+instead of showing the wrong remake. Known TMDB IDs are fetched directly.
+Anime keeps its existing Jikan/AniList artwork.
+
+Successful catalogue lookups are cached only in process memory for six hours,
+with a bounded 1,024-entry cache and at most four concurrent upstream lookups.
+Unmatched titles are retried after ten minutes; failures after thirty seconds.
+Restarting a worker clears its cache. Existing provider URLs or in-memory metadata
+remain a fallback during outages. Library-list responses never wait for TMDB.
+
+Watch statuses, ratings, notes, dates, favorites, episode identities, and imported
+metadata snapshots still belong in the database. They are not stored by the TMDB
+application key. Live detail responses overlay catalogue fields without changing
+those records. Use persistent PostgreSQL storage when deploying; do not discard
+the database. The application is still single-user and should remain private
+until authentication and access control are added.
+
 ### Frontend
 
 Frontend configuration is stored in `frontend/.env`.
@@ -313,6 +343,7 @@ A successful frontend build is written to `frontend/dist`.
 | `GET` | `/api/library` | Paginated and filtered library |
 | `POST` | `/api/library` | Add a title to the library |
 | `GET` | `/api/library/:id` | Title, season, and episode details |
+| `GET` | `/api/library/:id/artwork/:kind` | Resolve poster/backdrop through TMDB; redirect to the image CDN |
 | `PATCH` | `/api/library/:id` | Update status, favorite state, rating, or movie log |
 | `DELETE` | `/api/library/:id` | Remove a title from the library |
 | `PATCH` | `/api/episodes/:id/progress` | Update episode progress, rating, and note |

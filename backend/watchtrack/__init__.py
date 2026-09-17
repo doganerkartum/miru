@@ -34,6 +34,8 @@ def create_app(test_config=None):
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
     db.init_app(app)
     migrate.init_app(app, db)
+    from .services.live_catalog import init_live_catalog
+    init_live_catalog(app)
     CORS(app, resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGIN"]}})
 
     from .api import api_bp
@@ -53,4 +55,3 @@ def create_app(test_config=None):
         return jsonify({"error": "Beklenmeyen bir sunucu hatası oluştu."}), 500
 
     return app
-

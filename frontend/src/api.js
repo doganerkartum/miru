@@ -1,4 +1,14 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+
+export function resolveArtworkUrls(data, base = API_BASE) {
+  if (Array.isArray(data)) return data.map((item) => resolveArtworkUrls(item, base))
+  if (!data || typeof data !== 'object') return data
+  return Object.fromEntries(Object.entries(data).map(([key, value]) => [key,
+    ['poster_url', 'backdrop_url'].includes(key) && typeof value === 'string' && /^\/api\/library\/\d+\/artwork\/(poster|backdrop)$/.test(value)
+      ? `${base.replace(/\/$/, '')}${value.slice(4)}`
+      : resolveArtworkUrls(value, base),
+  ]))
+}
 
 export async function api(path, options = {}) {
   const language = localStorage.getItem('watchtrack-language') === 'en' ? 'en' : 'tr'
@@ -9,7 +19,7 @@ export async function api(path, options = {}) {
   if (response.status === 204) return null
   const data = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(data.error || (language === 'en' ? 'Request failed.' : 'İstek tamamlanamadı.'))
-  return data
+  return resolveArtworkUrls(data)
 }
 
 export const getLibrary = (params = '') => api(`/library${params}`)

@@ -1,7 +1,7 @@
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, jsonify, redirect, request
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import selectinload
 
@@ -13,6 +13,17 @@ from .services import get_external_media, search_catalog
 from .utils import VALID_MEDIA_TYPES, VALID_STATUSES, clamp_rating, iso, parse_date
 
 api_bp = Blueprint("api", __name__)
+
+
+@api_bp.after_request
+def live_artwork_links(response):
+    endpoints = {'api.library', 'api.library_detail', 'api.random_library_item', 'api.dashboard',
+                 'api.history', 'api.upcoming', 'api.update_library', 'api.add_to_library',
+                 'api.update_episode_progress', 'api.bulk_episode_progress'}
+    if current_app.config.get('TMDB_API_KEY') and response.status_code < 300 and response.is_json and request.endpoint in endpoints:
+        from .services.live_catalog import decorate_artwork
+        response.set_data(current_app.json.dumps(decorate_artwork(response.get_json())))
+    return response
 
 
 def _user():
@@ -222,7 +233,30 @@ def library_detail(media_id):
     entry, error = _entry_or_404(media_id)
     if error:
         return error
-    return jsonify(media_detail(entry, _user().id))
+    from .services.live_catalog import overlay_details
+    return jsonify(overlay_details(media_detail(entry, entry.user_id), entry.media))
+
+
+@api_bp.get('/library/<int:media_id>/artwork/<kind>')
+def media_artwork(media_id, kind):
+    if kind not in {'poster', 'backdrop'}:
+        return jsonify({'error': 'Geçersiz görsel türü.'}), 404
+    # No external URLs or credentials are accepted from the browser.
+    media = (Media.query.join(WatchEntry).filter(Media.id == media_id,
+             WatchEntry.user_id == _user().id).first())
+    if media is None:
+        return jsonify({'error': 'İçerik izleme listenizde bulunamadı.'}), 404
+    from .services.live_catalog import artwork_location
+    location = artwork_location(media, kind)
+    if not location:
+        response = jsonify({'error': 'Bu yapım için güvenilir bir poster eşleşmesi bulunamadı.'})
+        response.status_code = 404
+        response.headers['Cache-Control'] = 'private, max-age=30'
+        return response
+    response = redirect(location, code=302)
+    response.headers['Cache-Control'] = 'private, max-age=300'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    return response
 
 
 def _history_datetime(value):
