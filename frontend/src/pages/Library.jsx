@@ -1,7 +1,7 @@
 import { ArrowRight, Film, Grid3X3, LoaderCircle, RefreshCw, Search, Shuffle, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from '../router'
-import { getLibrary, getRandomLibrary, updateMedia } from '../api'
+import { getLibrary, getRandomLibrary, removeMedia, updateMedia } from '../api'
 import MediaCard from '../components/MediaCard'
 import Poster from '../components/Poster'
 import { ErrorState, Loading } from '../components/Loading'
@@ -60,10 +60,12 @@ export default function Library() {
       }
     }
   }, [status, type, query])
+  const latestLoad = useRef(load)
+  latestLoad.current = load
 
   useEffect(() => {
     const id = setTimeout(() => load(1), 180)
-    return () => clearTimeout(id)
+    return () => { clearTimeout(id); requestId.current++ }
   }, [load])
   useEffect(() => setData(null), [status, type])
   useEffect(() => setRandomPick(null), [status, type, query])
@@ -101,6 +103,20 @@ export default function Library() {
     } catch (err) { toast(err.message, 'error') }
   }
 
+  const removeFromList = async (item) => {
+    if (!window.confirm(t('library.removeConfirm', { title: item.title }))) return
+    try {
+      await removeMedia(item.id)
+      setData((previous) => previous ? {
+        ...previous,
+        items: previous.items.filter((entry) => entry.id !== item.id),
+        total: Math.max(0, previous.total - (previous.items.some((entry) => entry.id === item.id) ? 1 : 0)),
+      } : previous)
+      toast(t('library.removed', { title: item.title }))
+      await latestLoad.current(1)
+    } catch (err) { toast(err.message, 'error') }
+  }
+
   const pickRandom = async () => {
     setPicking(true)
     try {
@@ -135,7 +151,7 @@ export default function Library() {
       {error ? <ErrorState message={error} retry={() => load(1)} /> : loading && !data ? <Loading /> : data?.items.length ? (
         <>
           <div className="library-results-heading"><span>{config.title}</span><strong>{t('library.items', { count: data.total })}</strong></div>
-          <div className="media-grid">{data.items.map((item) => <MediaCard item={item} onStatus={changeStatus} onFavorite={toggleFavorite} key={item.id} />)}</div>
+          <div className="media-grid">{data.items.map((item) => <MediaCard item={item} onStatus={changeStatus} onFavorite={toggleFavorite} onRemove={removeFromList} key={item.id} />)}</div>
           {data.has_more && <div className="load-more-wrap"><button className="button secondary load-more-button" disabled={loadingMore} onClick={() => load(data.page + 1, true)}>{loadingMore ? t('library.loadingMore') : t('library.loadMore', { shown: data.items.length, total: data.total })}</button></div>}
         </>
       ) : (

@@ -1,12 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getLibrary, getRandomLibrary, updateMedia } from '../api'
+import { getLibrary, getRandomLibrary, removeMedia, updateMedia } from '../api'
 import { ToastProvider } from '../components/Toast'
 import { I18nProvider } from '../i18n'
 import { BrowserRouter } from '../router'
 import Library from './Library'
 
-vi.mock('../api', () => ({ getLibrary: vi.fn(), getRandomLibrary: vi.fn(), updateMedia: vi.fn() }))
+vi.mock('../api', () => ({ getLibrary: vi.fn(), getRandomLibrary: vi.fn(), removeMedia: vi.fn(), updateMedia: vi.fn() }))
 
 const makeItem = (id, title, mediaType = 'movie') => ({
   id,
@@ -49,9 +49,53 @@ describe('Watchlist random picker', () => {
     getLibrary.mockReset().mockResolvedValue(library)
     getRandomLibrary.mockReset().mockResolvedValueOnce(dune).mockResolvedValueOnce(dark)
     updateMedia.mockReset().mockResolvedValue({})
+    removeMedia.mockReset().mockResolvedValue(null)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
   })
 
-  afterEach(cleanup)
+  afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+  it('removes a title from the status menu after confirmation and refreshes the count', async () => {
+    renderLibrary()
+    const select = await screen.findByRole('combobox', { name: 'Dune durumunu değiştir' })
+    getLibrary.mockResolvedValue({ ...library, items: [dark], total: 1 })
+    fireEvent.change(select, { target: { value: '__remove__' } })
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('Dune'))
+    await waitFor(() => expect(removeMedia).toHaveBeenCalledExactlyOnceWith(1))
+    expect(updateMedia).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Dune' })).not.toBeInTheDocument())
+    expect(await screen.findByText('1 yapım')).toBeInTheDocument()
+  })
+
+  it('keeps the title and restores the status when removal is cancelled', async () => {
+    window.confirm.mockReturnValue(false)
+    renderLibrary()
+    const select = await screen.findByRole('combobox', { name: 'Dune durumunu değiştir' })
+    fireEvent.change(select, { target: { value: '__remove__' } })
+    await waitFor(() => expect(select).not.toBeDisabled())
+    expect(select).toHaveValue('watchlist')
+    expect(removeMedia).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Dune' })).toBeInTheDocument()
+  })
+
+  it('keeps a title on server failure and permits retry', async () => {
+    removeMedia.mockRejectedValueOnce(new Error('Removal failed'))
+    renderLibrary()
+    const select = await screen.findByRole('combobox', { name: 'Dune durumunu değiştir' })
+    fireEvent.change(select, { target: { value: '__remove__' } })
+    expect(await screen.findByText('Removal failed')).toBeInTheDocument()
+    expect(select).toHaveValue('watchlist')
+    expect(select).not.toBeDisabled()
+    expect(screen.getByRole('heading', { name: 'Dune' })).toBeInTheDocument()
+  })
+
+  it('offers removal in English on the currently watching page', async () => {
+    localStorage.setItem('watchtrack-language', 'en')
+    window.history.replaceState({}, '', '/library/current')
+    renderLibrary()
+    await screen.findByRole('combobox', { name: 'Change status for Dark' })
+    expect(screen.getAllByRole('option', { name: 'Remove from library' })).toHaveLength(2)
+  })
 
   it('picks from the active type filter and can reroll without repeating', async () => {
     renderLibrary()

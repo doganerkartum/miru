@@ -4,11 +4,22 @@ import { Link } from '../router'
 import { useI18n } from '../i18n'
 import Poster from './Poster'
 
-export default function MediaCard({ item, onStatus, onWatchNext, onFavorite, disabled = false }) {
+export default function MediaCard({ item, onStatus, onWatchNext, onFavorite, onRemove, disabled = false }) {
   const { statusLabels, typeLabels, t } = useI18n()
   const [markingNext, setMarkingNext] = useState(false)
   const [savingFavorite, setSavingFavorite] = useState(false)
+  const [savingStatus, setSavingStatus] = useState(false)
   const nextEpisode = item.next_episode
+
+  const changeSelection = async (event) => {
+    const value = event.target.value
+    event.target.value = item.watch.status
+    setSavingStatus(true)
+    try {
+      if (value === '__remove__') await onRemove?.(item)
+      else await onStatus(item.id, value)
+    } finally { setSavingStatus(false) }
+  }
 
   const markNextWatched = async () => {
     setMarkingNext(true)
@@ -35,7 +46,7 @@ export default function MediaCard({ item, onStatus, onWatchNext, onFavorite, dis
           <Link to={`/library/${item.id}`} title={item.title}><h3>{item.title}</h3></Link>
           {onFavorite && <button
             className={`favorite-button ${item.watch.is_favorite ? 'active' : ''}`}
-            disabled={disabled || savingFavorite}
+            disabled={disabled || savingFavorite || savingStatus}
             onClick={toggleFavorite}
             aria-pressed={Boolean(item.watch.is_favorite)}
             aria-label={t(item.watch.is_favorite ? 'card.removeFavorite' : 'card.addFavorite', { title: item.title })}
@@ -69,8 +80,9 @@ export default function MediaCard({ item, onStatus, onWatchNext, onFavorite, dis
           </button>
         )}
         {onStatus && (
-          <select className="card-status" disabled={disabled} value={item.watch.status} onChange={(event) => onStatus(item.id, event.target.value)} aria-label={t('card.changeStatus', { title: item.title })}>
+          <select className="card-status" disabled={disabled || savingStatus} value={item.watch.status} onChange={changeSelection} aria-label={t('card.changeStatus', { title: item.title })}>
             {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {onRemove && <option value="__remove__">{t('library.remove')}</option>}
           </select>
         )}
       </div>

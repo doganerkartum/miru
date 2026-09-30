@@ -4,6 +4,7 @@ import { experienceMessages } from './experience-i18n'
 
 const messages = {
   tr: {
+    'library.remove': 'Listeden çıkar', 'library.removeConfirm': '“{title}” arşivinden çıkarılsın mı? Tüm listelerinden kaldırılacak.', 'library.removed': '{title} listenden çıkarıldı.',
     ...experienceMessages.tr,
     'nav.home': 'Ana Sayfa', 'nav.favorites': 'Favoriler', 'nav.favoritesShort': 'Favori', 'nav.current': 'Güncel İzlenenler', 'nav.currentShort': 'Güncel', 'nav.watchlist': 'İzlenecekler', 'nav.completed': 'İzlenmişler', 'nav.discover': 'Keşfet', 'nav.upcoming': 'Yaklaşanlar', 'nav.stats': 'İstatistikler',
     'nav.history': 'Geçmiş', 'nav.historyShort': 'Geçmiş',
@@ -24,6 +25,7 @@ const messages = {
     'upcoming.eyebrow': 'Yayın takvimi', 'upcoming.title': 'Yaklaşan bölümler', 'upcoming.description': 'Takip ettiğin yapımların sıradaki yayınları.', 'upcoming.days30': '30 gün', 'upcoming.months3': '3 ay', 'upcoming.months6': '6 ay', 'upcoming.empty': 'Takvim şu an sakin', 'upcoming.emptyText': "Seçilen aralıkta yayın tarihi belli yeni bir bölüm yok. Canlı API'den devam eden bir dizi veya anime eklediğinde burada otomatik görünür.", 'upcoming.discover': 'Yeni yapım keşfet',
   },
   en: {
+    'library.remove': 'Remove from library', 'library.removeConfirm': 'Remove “{title}” from your library? It will be removed from all your lists.', 'library.removed': '{title} was removed from your library.',
     ...experienceMessages.en,
     'nav.home': 'Home', 'nav.favorites': 'Favorites', 'nav.favoritesShort': 'Favorites', 'nav.current': 'Currently Watching', 'nav.currentShort': 'Current', 'nav.watchlist': 'Watchlist', 'nav.completed': 'Watched', 'nav.discover': 'Discover', 'nav.upcoming': 'Upcoming', 'nav.stats': 'Statistics',
     'nav.history': 'History', 'nav.historyShort': 'History',

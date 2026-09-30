@@ -38,6 +38,7 @@ Suggestions use your existing library, not an external AI service, and require n
 - Separate media types for movies, TV shows, and anime
 - Watching, Watchlist, Completed, Dropped, and Rewatching statuses
 - Dedicated pages for currently watching, watchlist, and completed titles
+- Remove titles directly from a library card's status menu, with confirmation before removal
 - Alphabetical title sorting
 - Persistent favorites with a dedicated Favorites page
 - Season- and episode-level progress for TV shows and anime
