@@ -61,7 +61,7 @@ Suggestions use your existing library, not an external AI service, and require n
 - Live TMDB artwork for movies and TV shows, including older TV Time imports with missing posters
 - On-demand movie/TV detail descriptions and metadata from TMDB, without overwriting personal records
 - Movie and TV search through TMDB
-- MyAnimeList-based anime search through Jikan
+- TMDB anime discovery and search for Japanese animated TV series
 - Image-led discovery categories and one-tap franchise collections
 - Upcoming episode view for followed titles
 - Watched episode and movie totals
@@ -76,6 +76,16 @@ Suggestions use your existing library, not an external AI service, and require n
 - Responsive layouts for phones, tablets, and desktop screens
 - Poster-based library cards
 - Desktop sidebar and mobile bottom navigation
+- Appearance controls for accent and text colors, LED intensity (off, soft, bright), and compact or comfortable cards
+- A saved personal appearance preset; text colors are stored separately for light and dark mode
+- Optional spoiler protection hides unwatched episode names in details and the home spotlight, and episode subtitles in Upcoming. Individual names can be revealed on the detail page
+- Collapsible three-line descriptions, detail-page favorites, and click-to-select ratings with an explicit clear button
+
+Appearance preferences and the saved preset stay in this browser's local storage; they do not sync across devices. Favorites and watch records remain in the database.
+
+Episode watch toggles and dashboard next-episode marks save immediately, without an undo delay. Marking an episode watched on its detail page also marks earlier aired episodes in the same season; unchecking it affects only that episode. Existing ratings and notes are preserved.
+
+Confirmed library removals have an eight-second grace period. Choose **Undo** to cancel without changing the database or **Apply now** to skip the wait. Pending removals are not saved if the app is closed or reloaded before the grace period ends.
 
 ## Technology stack
 
@@ -84,7 +94,7 @@ Suggestions use your existing library, not an external AI service, and require n
 | Backend | Python, Flask, Flask-SQLAlchemy, Flask-Migrate |
 | Frontend | React 19, Vite, Lucide React |
 | Database | SQLite with PostgreSQL-compatible models and migrations |
-| External services | TMDB, Jikan, TVMaze, AniList |
+| External services | TMDB, TVMaze, AniList |
 | Testing | Pytest, Vitest, Testing Library |
 
 During local development, the Vite server proxies `/api` requests to the Flask backend. The backend uses SQLAlchemy for persistence and Alembic migrations for schema management.
@@ -183,7 +193,7 @@ Local backend configuration is stored in `backend/.env`. The tracked template is
 | `TMDB_LANGUAGE` | No | `tr-TR` | Language and region code used for TMDB results |
 | `FRONTEND_ORIGIN` | No | `http://localhost:5173` | Frontend origin allowed by the backend CORS policy |
 
-The library, progress, history, and statistics features work without a TMDB key. Movie and TV search falls back to the local demo catalog, while anime search continues to use the public Jikan API.
+The library, progress, history, and statistics features work without a TMDB key. Search across all three categories falls back to the local catalog.
 
 To enable live movie and TV search, request a v3 API key from [TMDB API settings](https://www.themoviedb.org/settings/api), then update `backend/.env`:
 
@@ -206,7 +216,7 @@ exact normalized title/original title and release year. A one-year festival/thea
 release difference is allowed for a unique movie match only when its runtime is
 within three minutes of the imported runtime. Ambiguous matches remain empty
 instead of showing the wrong remake. Known TMDB IDs are fetched directly.
-Anime keeps its existing Jikan/AniList artwork.
+Anime uses TMDB TV metadata. Imported titles retain their original episode IDs, ratings, favorites and progress; existing artwork is a fallback when a match cannot be verified.
 
 Successful catalogue lookups are cached only in process memory for six hours,
 with a bounded 1,024-entry cache and at most four concurrent upstream lookups.
@@ -351,7 +361,7 @@ A successful frontend build is written to `frontend/dist`.
 | `POST` | `/api/library/:id/episodes/bulk` | Bulk-update season or title episode progress |
 | `GET` | `/api/history` | Filter watch history by date and media type |
 | `GET` | `/api/history/calendar` | Return daily watch counts for a calendar month |
-| `GET` | `/api/search` | Search TMDB and Jikan |
+| `GET` | `/api/search` | Search TMDB |
 | `GET` | `/api/upcoming` | List upcoming episodes |
 | `GET` | `/api/stats` | Return watch statistics |
 
@@ -364,7 +374,7 @@ watchtrack/
 |   |-- tests/                      Backend and import tests
 |   |-- watchtrack/
 |   |   |-- importers/              TV Time GDPR importer
-|   |   |-- services/               TMDB, Jikan, TVMaze, and AniList clients
+|   |   |-- services/               TMDB, TVMaze, and AniList clients
 |   |   |-- api.py                  REST API endpoints
 |   |   |-- dashboard.py            Read-only personal home summary and preference ranking
 |   |   |-- commands.py             Flask CLI commands
