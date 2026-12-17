@@ -1,4 +1,5 @@
 from collections import Counter, defaultdict
+import random
 from datetime import date, datetime, timedelta, timezone
 
 from flask import Blueprint, current_app, jsonify, redirect, request
@@ -10,9 +11,23 @@ from .models import Episode, EpisodeProgress, Media, Season, User, WatchEntry
 from .seed import seed_database
 from .serializers import media_card, media_detail
 from .services import get_external_media, search_catalog
+from .services import tmdb
+from .services.live_catalog import normalized_title
 from .utils import VALID_MEDIA_TYPES, VALID_STATUSES, clamp_rating, iso, parse_date
 
 api_bp = Blueprint("api", __name__)
+
+
+@api_bp.get("/preview/<kind>/<int:external_id>")
+@api_bp.get("/preview/<kind>/<int:external_id>/seasons/<int:season>")
+def preview(kind, external_id, season=None):
+    if kind not in VALID_MEDIA_TYPES or (kind == "movie" and season is not None):
+        return jsonify(error="Invalid preview"), 404
+    language = request.accept_languages.best_match(["en", "tr"], default="en")
+    try:
+        return jsonify(tmdb.preview(external_id, kind, season, language))
+    except tmdb.TmdbError as exc:
+        return jsonify(error=str(exc)), 502
 
 
 @api_bp.after_request
@@ -67,7 +82,41 @@ def meta():
 @api_bp.get("/dashboard")
 def dashboard():
     from .dashboard import build_dashboard
-    return jsonify(build_dashboard(_user().id))
+    return jsonify(**build_dashboard(_user().id), live_releases=bool(current_app.config.get("TMDB_API_KEY")))
+
+
+LIBRARY_GENRES = {
+    "action": {"Action", "Aksiyon", "Aksiyon & Macera", "Action & Adventure"},
+    "adventure": {"Adventure", "Macera", "Aksiyon & Macera", "Action & Adventure"},
+    "animation": {"Animation", "Animasyon", "Anime"},
+    "comedy": {"Comedy", "Komedi"}, "crime": {"Crime", "Suç"},
+    "drama": {"Drama", "Dram"}, "family": {"Family", "Aile"},
+    "fantasy": {"Fantasy", "Fantastik", "Sci-Fi & Fantasy", "Bilim Kurgu & Fantazi"},
+    "scifi": {"Sci-Fi", "Science Fiction", "Science-Fiction", "Bilim Kurgu", "Bilim-Kurgu",
+              "Sci-Fi & Fantasy", "Bilim Kurgu & Fantazi"},
+    "horror": {"Horror", "Korku"}, "thriller": {"Thriller", "Gerilim"},
+    "romance": {"Romance", "Romantik"}, "mystery": {"Mystery", "Gizem"},
+    "documentary": {"Documentary", "Belgesel"},
+}
+
+
+def _library_filters(query):
+    year = request.args.get("year", type=int)
+    since = request.args.get("since", type=int)
+    rating = request.args.get("rating", type=int)
+    genre = LIBRARY_GENRES.get(request.args.get("genre"))
+    if year and 1888 <= year < 9999:
+        query = query.filter(Media.release_date.between(date(year, 1, 1), date(year, 12, 31)))
+    elif since and 1888 <= since <= date.today().year:
+        query = query.filter(Media.release_date.between(date(since, 1, 1), date.today()))
+    if rating and 1 <= rating <= 10:
+        query = query.filter(Media.vote_average >= rating)
+    if genre:
+        # Match complete JSON labels on both SQLite and PostgreSQL.
+        rows = query.with_entities(Media.id, Media.genres)
+        ids = [mid for mid, labels in rows if genre.intersection(labels or [])]
+        query = query.filter(Media.id.in_(ids))
+    return query
 
 
 @api_bp.get("/library")
@@ -95,9 +144,18 @@ def library():
         query = query.filter(Media.media_type == media_type)
     if search:
         query = query.filter(or_(Media.title.ilike(f"%{search}%"), Media.original_title.ilike(f"%{search}%")))
+    query = _library_filters(query)
+    order = {
+        "newest": Media.release_date.desc().nullslast(),
+        "oldest": Media.release_date.asc().nullslast(),
+        "rating": Media.vote_average.desc().nullslast(),
+        "personal": WatchEntry.rating.desc().nullslast(),
+        "title": func.lower(Media.title).asc(),
+        "reverse": func.lower(Media.title).desc(),
+    }.get(request.args.get("sort"), WatchEntry.is_favorite.desc())
     total = query.order_by(None).count()
     entries = (
-        query.order_by(WatchEntry.is_favorite.desc(), func.lower(Media.title).asc(), Media.title.asc(), WatchEntry.id.asc())
+        query.order_by(order, func.lower(Media.title).asc(), Media.title.asc(), WatchEntry.id.asc())
         .offset((page - 1) * per_page)
         .limit(per_page)
         .all()
@@ -218,6 +276,7 @@ def random_library_item():
     if search:
         query = query.filter(or_(Media.title.ilike(f"%{search}%"), Media.original_title.ilike(f"%{search}%")))
 
+    query = _library_filters(query)
     entry = None
     if exclude_id:
         entry = query.filter(Media.id != exclude_id).order_by(func.random()).first()
@@ -228,13 +287,67 @@ def random_library_item():
     return jsonify(media_card(entry, user.id))
 
 
+def _library_detail(entry):
+    data = media_detail(entry, entry.user_id)
+    media = entry.media
+    # TMDB also packages certain TV arcs as movies. Reuse the tracked season,
+    # never create a second copy of its episodes or progress.
+    arc = { "1828693": ("73223", 2) }.get(media.external_id)
+    if media.source == "tmdb" and media.media_type == "movie" and arc:
+        series_id, number = arc
+        parent = (WatchEntry.query.join(WatchEntry.media)
+                  .filter(WatchEntry.user_id == entry.user_id, Media.source == "tmdb",
+                          Media.external_id == series_id, Media.media_type.in_(["anime", "tv"]))
+                  .order_by(Media.media_type).first())
+        if parent:
+            owner, error = _entry_or_404(parent.media_id)
+            if not error:
+                season = next((s for s in media_detail(owner, entry.user_id)["seasons"]
+                               if s["season_number"] == number and s["episodes"]), None)
+                if season:
+                    data["linked_season"] = {"media_id": parent.media_id, "season": season}
+    return data
+
+
 @api_bp.get("/library/<int:media_id>")
 def library_detail(media_id):
     entry, error = _entry_or_404(media_id)
     if error:
         return error
     from .services.live_catalog import overlay_details
-    return jsonify(overlay_details(media_detail(entry, entry.user_id), entry.media))
+    return jsonify(overlay_details(_library_detail(entry), entry.media))
+
+
+@api_bp.post('/library/<int:media_id>/sync-episodes')
+def sync_episodes(media_id):
+    from sqlalchemy.exc import IntegrityError
+    from .services.episode_sync import fill_missing_episodes
+    entry, error = _entry_or_404(media_id)
+    if error:
+        return error
+    try:
+        added = fill_missing_episodes(entry.media)
+        if added:
+            db.session.commit()
+    except tmdb.TmdbError as exc:
+        db.session.rollback()
+        return jsonify(error=str(exc)), 502
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify(error="Episode sync conflict"), 409
+    return jsonify(added=added, total_episodes=entry.media.total_episodes,
+                   total_seasons=entry.media.total_seasons)
+
+
+@api_bp.get('/library/<int:media_id>/seasons/<int:number>/stills')
+def season_stills(media_id, number):
+    media = (Media.query.join(WatchEntry).join(Season, Season.media_id == Media.id)
+             .filter(Media.id == media_id, WatchEntry.user_id == _user().id,
+                     Season.season_number == number).first())
+    if not media:
+        return jsonify(error="Season not found"), 404
+    from .services.live_catalog import episode_stills
+    return jsonify(episode_stills(media, number))
 
 
 @api_bp.get('/library/<int:media_id>/artwork/<kind>')
@@ -421,6 +534,23 @@ def history():
 
     events.sort(key=lambda item: (item["_sort_at"], item["id"]), reverse=True)
     total = len(events)
+    if request.args.get("grouped") == "1":
+        # Paginate cards, not episodes: a long session must stay on one page.
+        cards = {}
+        for event in events:
+            if event["kind"] == "movie":
+                cards[event["id"]] = event
+                continue
+            key = (event["watched_at"][:10], event["media_id"])
+            if key not in cards:
+                cards[key] = {field: event[field] for field in (
+                    "id", "kind", "media_id", "media_type", "title", "poster_url", "watched_at"
+                )}
+                cards[key]["episodes"] = []
+            cards[key]["episodes"].append({field: event[field] for field in (
+                "id", "watched_at", "rating", "season_number", "episode_number", "episode_name"
+            )})
+        events = list(cards.values())
     start = (page - 1) * per_page
     items = [{key: value for key, value in item.items() if key != "_sort_at"} for item in events[start:start + per_page]]
     return jsonify(
@@ -429,7 +559,7 @@ def history():
             "total": total,
             "page": page,
             "per_page": per_page,
-            "has_more": page * per_page < total,
+            "has_more": page * per_page < len(events),
             "selected_date": iso(selected_date),
         }
     )
@@ -505,7 +635,7 @@ def update_library(media_id):
     except (TypeError, ValueError) as exc:
         return jsonify({"error": str(exc)}), 400
     db.session.commit()
-    return jsonify(media_detail(entry, _user().id))
+    return jsonify(_library_detail(entry))
 
 
 @api_bp.delete("/library/<int:media_id>")
@@ -533,6 +663,8 @@ def update_episode_progress(episode_id):
         progress = EpisodeProgress(user=user, episode=episode)
         db.session.add(progress)
     watched_changed = "watched" in payload
+    if "include_previous" in payload and not isinstance(payload["include_previous"], bool):
+        return jsonify({"error": "include_previous must be a boolean."}), 400
     try:
         if "watched" in payload:
             progress.watched = bool(payload["watched"])
@@ -544,6 +676,30 @@ def update_episode_progress(episode_id):
     except (TypeError, ValueError) as exc:
         return jsonify({"error": str(exc)}), 400
     db.session.flush()
+    if payload.get("include_previous") and payload.get("watched") is True:
+        now = datetime.now(timezone.utc)
+        earlier = Episode.query.join(Episode.season).filter(
+            Season.media_id == episode.season.media_id,
+            or_(
+                Season.season_number.between(1, episode.season.season_number - 1),
+                and_(Episode.season_id == episode.season_id,
+                     Episode.episode_number < episode.episode_number),
+            ),
+            or_(Episode.air_date.is_(None), Episode.air_date <= now.date()),
+        ).all()
+        existing = {item.episode_id: item for item in EpisodeProgress.query.filter(
+            EpisodeProgress.user_id == user.id,
+            EpisodeProgress.episode_id.in_([item.id for item in earlier]),
+        ).all()} if earlier else {}
+        for previous in earlier:
+            item = existing.get(previous.id)
+            if item is None:
+                item = EpisodeProgress(user=user, episode=previous)
+                db.session.add(item)
+            if not item.watched:
+                item.watched = True
+                item.watched_at = now
+        db.session.flush()
     if watched_changed:
         _sync_status_from_episode_progress(entry, user.id)
     db.session.commit()
@@ -584,79 +740,105 @@ def bulk_episode_progress(media_id):
 @api_bp.get("/search")
 def search():
     query = request.args.get("q", "").strip()
+    random_mode = request.args.get("random") == "1"
     media_type = request.args.get("type", "all")
     try:
-        page = max(1, int(request.args.get("page", 1)))
+        page = min(500, max(1, int(request.args.get("page", 1))))
     except ValueError:
         page = 1
-    if len(query) < 2:
+    if len(query) < 2 and not random_mode:
         return jsonify({"results": [], "warnings": [], "query": query})
     if media_type not in VALID_MEDIA_TYPES | {"all"}:
         return jsonify({"error": "Geçersiz içerik türü."}), 400
-    results, warnings = search_catalog(query, media_type, page)
-    if not current_app.config.get("TMDB_API_KEY") and media_type in {"all", "movie", "tv"}:
+    filters = {k: request.args[k] for k in ("genre", "year", "rating", "sort") if request.args.get(k)}
+    sort = filters.get("sort")
+    year_filter = filters.get("year", "")
+    after = request.args.get("after", "")
+    start = parse_date(after)
+    today = date.today()
+    if (("genre" in filters and filters["genre"] not in tmdb.GENRES)
+            or (year_filter and not (len(year_filter) == 4 and year_filter.isdecimal() and 1888 <= int(year_filter) <= today.year + 5))
+            or (after and (year_filter or not start or start.isoformat() != after or start >= today))
+            or filters.get("rating", "0") not in tuple("0123456789")
+            or sort not in (None, "rating", "newest", "title", "popular", "votes")):
+        return jsonify(error="Invalid filters"), 400
+    if start:
+        filters["since"] = (start + timedelta(days=1)).isoformat()
+    if start or (sort == "newest" and (not year_filter or int(year_filter) <= today.year)):
+        filters["until"] = today.isoformat()
+    if random_mode:
+        if "page" not in request.args:
+            page = 1 if filters else random.randint(1, 20)
+        query = ""
+    results, warnings = search_catalog(None if random_mode else query, media_type, page, tuple(filters.items()))
+    if not current_app.config.get("TMDB_API_KEY"):
         local_query = Media.query.filter(
             or_(Media.title.ilike(f"%{query}%"), Media.original_title.ilike(f"%{query}%")),
-            Media.media_type.in_([media_type] if media_type != "all" else ["movie", "tv"]),
+            Media.media_type.in_([media_type] if media_type != "all" else VALID_MEDIA_TYPES),
         ).all()
         results.extend([_local_search_result(media) for media in local_query])
-    library_keys = {(entry.media.source, entry.media.external_id, entry.media.media_type): entry.media.id for entry in WatchEntry.query.options(selectinload(WatchEntry.media)).filter_by(user_id=_user().id).all()}
+    library_keys = {}
+    library_titles = {}
+    rows = db.session.query(Media.id, Media.source, Media.external_id, Media.media_type,
+                            Media.title, Media.original_title, Media.release_date).join(
+        WatchEntry, WatchEntry.media_id == Media.id
+    ).filter(WatchEntry.user_id == _user().id)
+    for row in rows:
+        library_keys[(row.source, str(row.external_id), row.media_type)] = row.id
+        if row.release_date:
+            for name in (row.title, row.original_title):
+                if normalized_title(name):
+                    library_titles[(normalized_title(name), str(row.release_date.year), row.media_type)] = (row.source, row.id)
     seen = set()
     unique = []
     for item in results:
+        if "until" in filters:
+            released = parse_date(item.get("release_date"))
+            if not released or released > today or (start and released <= start):
+                continue
         key = (item["source"], str(item["external_id"]), item["media_type"])
         if key in seen:
             continue
         seen.add(key)
-        item["in_library"] = key in library_keys
-        item["library_id"] = library_keys.get(key)
+        library_id = library_keys.get(key)
+        if not library_id and key[0] == "tmdb" and key[2] == "anime":
+            library_id = library_keys.get(("tmdb", key[1], "tv"))
+        if not library_id and item.get("release_date"):
+            year = str(item["release_date"])[:4]
+            for name in (item.get("title"), item.get("original_title")):
+                match = library_titles.get((normalized_title(name), year, item["media_type"]))
+                if match and match[0] != item["source"]:
+                    library_id = match[1]
+                    break
+        item["in_library"] = library_id is not None
+        item["library_id"] = library_id
         unique.append(item)
-    return jsonify({"results": unique, "warnings": warnings, "query": query})
+    if random_mode and filters:
+        unique = [item for item in unique if not item["in_library"]]
+    metrics = {"rating": "vote_average", "popular": "popularity", "votes": "vote_count"}
+    if sort in metrics:
+        unique.sort(key=lambda i: i.get(metrics[sort]) or 0, reverse=True)
+    elif sort == "newest":
+        unique.sort(key=lambda i: i.get("release_date") or "", reverse=True)
+    elif sort == "title":
+        unique.sort(key=lambda i: i["title"].casefold())
+    elif random_mode:
+        random.shuffle(unique)
+    return jsonify({"results": unique[:20], "reserve": unique[20:], "page": page,
+                    "warnings": warnings, "query": query})
 
 
 @api_bp.get("/upcoming")
 def upcoming():
     user = _user()
-    today = date.today()
+    start = parse_date(request.args.get("start")) if "start" in request.args else date.today()
+    if not start or start.year > 9998:
+        return jsonify(error="Invalid start date"), 400
     days = min(max(request.args.get("days", 120, type=int), 1), 365)
-    rows = (
-        db.session.query(
-            Media.id,
-            Media.title,
-            Media.poster_url,
-            Media.media_type,
-            Season.season_number,
-            Episode.episode_number,
-            Episode.name,
-            Episode.air_date,
-        )
-        .select_from(Episode)
-        .join(Season, Episode.season_id == Season.id)
-        .join(Media, Season.media_id == Media.id)
-        .join(WatchEntry, WatchEntry.media_id == Media.id)
-        .filter(
-            WatchEntry.user_id == user.id,
-            WatchEntry.status.in_(["watching", "watchlist", "rewatching"]),
-            Episode.air_date >= today,
-            Episode.air_date <= today + timedelta(days=days),
-        )
-        .order_by(Episode.air_date, Media.title, Season.season_number, Episode.episode_number)
-        .all()
-    )
-    items = [
-        {
-            "media_id": row.id,
-            "title": row.title,
-            "poster_url": row.poster_url,
-            "media_type": row.media_type,
-            "season_number": row.season_number,
-            "episode_number": row.episode_number,
-            "episode_name": row.name,
-            "air_date": iso(row.air_date),
-        }
-        for row in rows
-    ]
-    return jsonify({"items": items, "total": len(items)})
+    from .services.releases import release_calendar
+    items, pending = release_calendar(user.id, start, start + timedelta(days=days),
+                                      refresh=request.args.get("live") == "1")
+    return jsonify(items=items, total=len(items), refreshing=pending)
 
 
 @api_bp.get("/stats")

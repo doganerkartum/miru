@@ -83,17 +83,8 @@ def build_dashboard(user_id, today=None):
             'poster_url': media.poster_url, 'release_date': iso(media.release_date),
             'pick_runtime': media.runtime_minutes if media.media_type == 'movie' else media.episode_runtime,
             'match_genre': max(matching, key=tastes.get) if matching else None})
-    upcoming = (
-        db.session.query(Media.id, Media.title, Media.media_type, Season.season_number,
-                         Episode.episode_number, Episode.air_date)
-        .select_from(Episode).join(Season).join(Media)
-        .join(WatchEntry, and_(WatchEntry.media_id == Media.id, WatchEntry.user_id == user_id))
-        .outerjoin(EpisodeProgress, and_(EpisodeProgress.episode_id == Episode.id, EpisodeProgress.user_id == user_id))
-        .filter(WatchEntry.status.in_(['watching', 'watchlist', 'rewatching']),
-                Episode.air_date >= today, Episode.air_date <= today + timedelta(days=45),
-                or_(EpisodeProgress.id.is_(None), EpisodeProgress.watched.is_(False)))
-        .order_by(Episode.air_date, Media.title, Season.season_number, Episode.episode_number).limit(4).all()
-    )
+    from .services.releases import release_calendar
+    upcoming, _ = release_calendar(user_id, today, today + timedelta(days=45))
     ratings = [entry.rating for entry in entries if entry.rating is not None]
     return {
         'current': [media_card(entry, user_id, watched_count=counts[entry.media_id],
@@ -101,8 +92,7 @@ def build_dashboard(user_id, today=None):
                     next_episode=next_episodes.get(entry.media_id)) for entry in current],
         'watchlist': picks,
         'activity': {'today': iso(today), 'days': days, 'total': sum(day['count'] for day in days), 'streak': streak},
-        'upcoming': [{'media_id': row.id, 'title': row.title, 'media_type': row.media_type,
-            'season_number': row.season_number, 'episode_number': row.episode_number, 'air_date': iso(row.air_date)} for row in upcoming],
+        'upcoming': upcoming[:4],
         'stats': {'total_episodes': len(watched), 'total_movies': len(completed_movies),
             'total_hours': round(minutes / 60, 1), 'library_size': len(entries),
             'average_rating': round(sum(ratings) / len(ratings), 1) if ratings else None},

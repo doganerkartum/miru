@@ -61,6 +61,25 @@ def test_dashboard_endpoint_updates_after_episode_completion(client):
     assert item['id'] not in [entry['id'] for entry in client.get('/api/dashboard').get_json()['current']]
 
 
+def test_calendar_includes_completed_releases_and_merges_new_dates(app, monkeypatch):
+    from watchtrack.services import releases
+    user = make_user()
+    title, _ = make_title(user, 'Returning show', status='completed')
+    dropped, _ = make_title(user, 'Dropped show', status='dropped')
+    today = date.today()
+    add_episode(user, title, 1, watched=True, air_date=today)
+    add_episode(user, dropped, 1, air_date=today)
+    assert [row['title'] for row in build_dashboard(user.id, today)['upcoming']] == ['Returning show']
+    app.config['TMDB_API_KEY'] = 'test'
+    later = today + timedelta(days=12)
+    monkeypatch.setattr(releases, '_cached_schedule', lambda *_: ('123', {
+        (1, 1): (today.isoformat(), 'Premiere'), (1, 2): (later.isoformat(), 'Next'),
+    }, False))
+    items, _ = releases.release_calendar(user.id, today, later)
+    assert [item['episode_name'] for item in items] == ['Premiere', 'Next']
+    assert Episode.query.filter_by(name='Next').count() == 0
+
+
 def test_empty_dashboard_is_complete_and_read_only(app):
     user = make_user()
     db.session.commit()

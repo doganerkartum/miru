@@ -1,32 +1,59 @@
 from flask import current_app
+from concurrent.futures import ThreadPoolExecutor
+from collections import OrderedDict
+from copy import deepcopy
+from threading import Lock
+from time import monotonic
 
-from . import jikan, tmdb
+from . import tmdb
+
+_workers = ThreadPoolExecutor(max_workers=6, thread_name_prefix="catalog")
+_cache_lock = Lock()
 
 
-def search_catalog(query, media_type=None, page=1):
+def _cached_search(app, query, media_type, page, filters):
+    key = (query, media_type, page, filters)
+    with _cache_lock:
+        cache = app.extensions.setdefault("catalog_search_cache", OrderedDict())
+        hit = cache.get(key)
+        if hit and monotonic() - hit[0] < 300:
+            cache.move_to_end(key)
+            return deepcopy(hit[1])
+    with app.app_context():
+        results = tmdb.search(query, media_type, page, **dict(filters))
+    with _cache_lock:
+        cache[key] = (monotonic(), deepcopy(results))
+        cache.move_to_end(key)
+        while len(cache) > 128:
+            cache.popitem(last=False)
+    return results
+
+
+def search_catalog(query, media_type=None, page=1, filters=()):
     results = []
     warnings = []
-    if media_type in (None, "all", "movie", "tv"):
-        if current_app.config.get("TMDB_API_KEY"):
-            try:
-                tmdb_type = media_type if media_type in {"movie", "tv"} else None
-                results.extend(tmdb.search(query, tmdb_type, page))
-            except tmdb.TmdbError as exc:
-                warnings.append(str(exc))
-        else:
-            warnings.append("TMDB anahtarı eklenmediği için film ve dizi sonuçları yerel katalogdan gösteriliyor.")
-    if media_type in (None, "all", "anime"):
+    jobs = []
+    app = current_app._get_current_object()
+    if not app.config.get("TMDB_API_KEY"):
+        return [], ["TMDB_API_KEY yapılandırılmamış."]
+    kind = None if media_type == "all" else media_type
+    kinds = ("movie", "tv", "anime") if query is None and kind is None else (kind,)
+    for kind in kinds:
+        jobs.append(_workers.submit(_cached_search, app, query, kind, page, filters))
+    for job in jobs:
         try:
-            results.extend(jikan.search(query, page))
-        except jikan.JikanError as exc:
+            results.extend(job.result())
+        except tmdb.TmdbError as exc:
             warnings.append(str(exc))
     return results, warnings
 
 
 def get_external_media(source, external_id, media_type):
     if source == "tmdb":
+        if media_type == "anime":
+            details = tmdb.details(external_id, "tv")
+            details["media_type"] = "anime"
+            return details
         return tmdb.details(external_id, media_type)
-    if source == "jikan":
-        return jikan.details(external_id)
     raise ValueError("Desteklenmeyen veri kaynağı.")
 

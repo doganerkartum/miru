@@ -22,13 +22,19 @@ def normalized_title(value):
 
 def match_title(media, candidates):
     names = {normalized_title(media.title), normalized_title(media.original_title)} - {''}
+    reversed_names = {
+        normalized_title(' '.join(reversed(name.split(':'))))
+        for name in (media.title, media.original_title) if name and name.count(':') == 1
+    }
     year = str(media.release_date.year) if media.release_date else None
     matches, adjacent = {}, {}
     for item in candidates:
         if item.get('media_type') != media.media_type:
             continue
         candidate_names = {normalized_title(item.get('title')), normalized_title(item.get('original_title'))} - {''}
-        if not names.intersection(candidate_names):
+        swapped = (media.release_date and item.get('release_date') == media.release_date.isoformat()
+                   and reversed_names.intersection(candidate_names))
+        if not names.intersection(candidate_names) and not swapped:
             continue
         external_id = str(item.get('external_id', ''))
         if not external_id.isdigit():
@@ -83,7 +89,7 @@ def init_live_catalog(app):
 
 
 def resolve_catalog(media):
-    if media.media_type not in {'movie', 'tv'} or not current_app.config.get('TMDB_API_KEY'):
+    if media.media_type not in {'movie', 'tv', 'anime'} or not current_app.config.get('TMDB_API_KEY'):
         return None
 
     def load():
@@ -93,7 +99,8 @@ def resolve_catalog(media):
             external_id = match_title(media, candidates)
             if external_id is None and media.original_title and media.original_title != media.title:
                 external_id = match_title(media, tmdb.search(media.original_title, media.media_type))
-        data = tmdb.summary(external_id, media.media_type) if external_id else None
+        kind = 'tv' if media.media_type == 'anime' else media.media_type
+        data = tmdb.summary(external_id, kind) if external_id else None
         if data and media.source != 'tmdb' and media.media_type == 'movie' and media.release_date:
             remote_year = str(data.get('release_date') or '')[:4]
             if remote_year and remote_year != str(media.release_date.year):
@@ -106,6 +113,19 @@ def resolve_catalog(media):
     key = (media.source, media.external_id, media.media_type, media.title,
            media.original_title, str(media.release_date), current_app.config.get('TMDB_LANGUAGE'))
     return current_app.extensions['watchtrack_catalog'].get(key, load)
+
+
+def episode_stills(media, number):
+    external_id = (resolve_catalog(media) or {}).get('id')
+    if not external_id:
+        return {}
+
+    def load():
+        episodes = tmdb.preview(external_id, 'tv', number, 'en')['episodes']
+        return {ep['number']: ep['image'] for ep in episodes if ep['image']}
+
+    cache = current_app.extensions['watchtrack_catalog']
+    return cache.get(('stills', external_id, number), load) or {}
 
 
 def artwork_location(media, kind):
@@ -135,7 +155,7 @@ def decorate_artwork(payload):
             decorate_artwork(value)
     elif isinstance(payload, dict):
         media_id = payload.get('media_id', payload.get('id'))
-        if payload.get('media_type') in {'movie', 'tv'} and isinstance(media_id, int):
+        if payload.get('media_type') in {'movie', 'tv', 'anime'} and isinstance(media_id, int):
             for field, kind in [('poster_url', 'poster'), ('backdrop_url', 'backdrop')]:
                 if field in payload:
                     payload[field] = f'/api/library/{media_id}/artwork/{kind}'

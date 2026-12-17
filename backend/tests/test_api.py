@@ -21,6 +21,16 @@ def test_health_and_seeded_library(client):
     assert first_page["has_more"] is True
 
 
+def test_library_filters_before_pagination_and_random_pick(client):
+    params = "genre=scifi&rating=8&sort=newest"
+    first = client.get("/api/library?per_page=1&" + params).json
+    assert first["total"] == 2 and first["has_more"]
+    assert first["items"][0]["title"].startswith("Dune")
+    pick = client.get("/api/library/random?year=2017&" + params).json
+    assert pick["title"] == "Dark"
+    assert client.get("/api/library?since=2024&" + params).json["total"] == 1
+
+
 def test_library_is_alphabetical_across_pages(client):
     library = client.get("/api/library?per_page=60").get_json()["items"]
     titles = [item["title"] for item in library]
@@ -78,6 +88,17 @@ def test_random_library_item_respects_filters_and_avoids_repeat(client):
     assert exact.status_code == 200
     assert exact.get_json()["id"] == first["id"]
     assert client.get("/api/library/random?status=watchlist&q=definitely-not-a-title").status_code == 404
+
+
+def test_history_groups_before_pagination(client):
+    raw = client.get("/api/history?type=anime&per_page=60").json
+    grouped = client.get("/api/history?type=anime&grouped=1&per_page=1").json
+    assert grouped["total"] == raw["total"]
+    card, = grouped["items"]
+    expected = [row["id"] for row in raw["items"] if row["media_id"] == card["media_id"]
+                and row["watched_at"][:10] == card["watched_at"][:10]]
+    assert [ep["id"] for ep in card["episodes"]] == expected
+    assert grouped["has_more"] == (len(expected) < raw["total"])
 
 
 def test_history_combines_movies_and_episodes_with_filters_and_pagination(client):

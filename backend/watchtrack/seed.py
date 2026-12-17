@@ -43,7 +43,7 @@ def seed_database():
     db.session.add(dune)
 
     frieren = _media(
-        source="jikan", external_id="52991", media_type="anime", title="Frieren: Beyond Journey's End",
+        source="tmdb", external_id="209867", media_type="anime", title="Frieren: Beyond Journey's End",
         original_title="Sousou no Frieren", overview="Kahramanların zaferinden sonra elf büyücü Frieren, insan hayatının kısalığını anlamaya başlayan yeni bir yolculuğa çıkar.",
         poster_url=POSTERS["frieren"], release_date=date(2023, 9, 29), episode_runtime=24,
         genres=["Macera", "Dram", "Fantastik"], external_status="Finished Airing", vote_average=9.3,
