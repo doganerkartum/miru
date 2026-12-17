@@ -103,7 +103,17 @@
 .home-calendar-list > a { display: flex; align-items: center; gap: 15px; border-bottom: 1px solid var(--border); padding: 15px 0; }
 .home-calendar-list > a:first-child { padding-top: 0; }
 .home-calendar-list > a:last-child { border: 0; }
-.home-calendar-list > a > div:nth-child(2) { flex: 1; min-width: 0; }
+.home-calendar-list .release-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.home-calendar-list .release-poster {
+  width: 56px; height: 84px; flex: none; object-fit: cover; border-radius: 10px;
+  border: 1px solid var(--border); padding: 0;
+}
+.home-calendar-list .release-poster span { display: none; }
+@media (max-width: 540px) {
+  .home-calendar-list > a { gap: 10px; }
+  .home-calendar-list .release-poster { width: 44px; height: 66px; }
+  .home-calendar-list > a > svg { display: none; }
+}
 .home-calendar-list > a > svg { color: var(--muted); flex-shrink: 0; }
 .release-date { width: 49px; min-height: 57px; display: grid; place-content: center; text-align: center; flex-shrink: 0; background: var(--accent-soft); border-radius: 11px; color: var(--accent); }
 .release-date small { font-size: 12px; text-transform: uppercase; }

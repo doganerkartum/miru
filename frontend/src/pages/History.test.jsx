@@ -29,6 +29,23 @@ const response = {
 
 describe('History page', () => {
   afterEach(cleanup)
+
+  it('expands one series card to reveal its episodes and ratings', async () => {
+    const episode = response.items[0]
+    getHistory.mockResolvedValue({ ...response, total: 2, items: [{ ...episode, episodes: [
+      episode, { ...episode, id: 'episode-2', episode_number: 4, episode_name: 'Geçmiş', rating: null },
+    ] }] })
+    render(<I18nProvider><BrowserRouter><History /></BrowserRouter></I18nProvider>)
+    const toggle = await screen.findByRole('button', { name: /Dark.*2 bölüm izlendi/ })
+    expect(screen.queryByText(/Gerçekler/)).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(screen.getByText('S1 · B5 — Gerçekler')).toBeInTheDocument()
+    expect(screen.getByText('S1 · B4 — Geçmiş')).toBeInTheDocument()
+    expect(screen.getByText('9 / 10')).toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText(/Gerçekler/)).not.toBeInTheDocument()
+  })
   beforeEach(() => {
     localStorage.clear()
     window.history.replaceState({}, '', '/history')

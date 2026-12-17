@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@90..110,400..800&family=IBM+Plex+Mono:wght@400;500;600&family=Sora:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@90..110,400..800&family=Sora:wght@500;600;700&display=swap');
 
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V5
  * genre: editorial-modern-minimal · macrostructure: Index-first Workbench
@@ -8,7 +8,7 @@
 :root {
   --font-display: 'Archivo', sans-serif;
   --font-body: 'Archivo', sans-serif;
-  --font-mono: 'IBM Plex Mono', monospace;
+  --font-mono: var(--font-card-copy);
   --font-card-title: 'Sora', 'Manrope', sans-serif;
   --font-card-copy: 'DM Sans', sans-serif;
 
@@ -942,7 +942,16 @@ button,
   isolation: isolate;
 }
 
-.discover-hero::before,
+.discover-art { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
+.discover-art img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  animation: discover-fade 900ms ease-out;
+}
+@keyframes discover-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .discover-art img { animation: none; }
+}
+
 .discover-category-card::before,
 .discover-franchise-card::before {
   content: '';

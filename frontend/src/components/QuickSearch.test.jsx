@@ -17,12 +17,22 @@ describe('Global command search', () => {
     api.mockReset().mockResolvedValue({ items: [result] })
   })
 
+  it('keeps the wordmark without the personal-library subtitle in either language', () => {
+    const { container } = renderSearch()
+    expect(container.querySelector('.brand')).toHaveTextContent('WatchTrack')
+    expect(container.querySelector('.brand small')).not.toBeInTheDocument()
+    expect(screen.queryByText('kişisel arşiv')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to English' }))
+    expect(container.querySelector('.brand small')).not.toBeInTheDocument()
+    expect(screen.queryByText('personal library')).not.toBeInTheDocument()
+  })
+
   it('opens by Ctrl K, traps focus, closes by Escape, and restores focus', async () => {
     renderSearch()
     const trigger = screen.getAllByRole('button', { name: 'Hızlı arama' })[0]
     trigger.focus()
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
-    const input = screen.getByRole('combobox')
+    const input = screen.getByRole('combobox', { name: 'Arşivde hızlı arama' })
     expect(input).toHaveFocus()
     expect(document.body.style.overflow).toBe('hidden')
     fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })
@@ -38,7 +48,7 @@ describe('Global command search', () => {
   it('searches all statuses and opens the selected media with Enter', async () => {
     renderSearch()
     fireEvent.keyDown(window, { key: 'k', metaKey: true })
-    const input = screen.getByRole('combobox')
+    const input = screen.getByRole('combobox', { name: 'Arşivde hızlı arama' })
     fireEvent.change(input, { target: { value: 'Dark' } })
     expect(await screen.findByRole('option', { name: /Dark Dizi · Tamamlandı/ })).toBeInTheDocument()
     expect(api).toHaveBeenCalledWith('/library?status=all&q=Dark&per_page=8', expect.objectContaining({ signal: expect.any(AbortSignal) }))
@@ -51,7 +61,7 @@ describe('Global command search', () => {
     api.mockResolvedValue({ items: [] })
     renderSearch()
     fireEvent.click(screen.getAllByRole('button', { name: 'Hızlı arama' })[0])
-    const input = screen.getByRole('combobox')
+    const input = screen.getByRole('combobox', { name: 'Arşivde hızlı arama' })
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     expect(screen.getByRole('option', { name: 'Güncel İzlenenler' })).toHaveAttribute('aria-selected', 'true')
     fireEvent.change(input, { target: { value: 'One Piece' } })
@@ -66,7 +76,7 @@ describe('Global command search', () => {
     api.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve }))
     renderSearch()
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
-    const input = screen.getByRole('combobox')
+    const input = screen.getByRole('combobox', { name: 'Arşivde hızlı arama' })
     fireEvent.change(input, { target: { value: 'Old' } })
     await waitFor(() => expect(api).toHaveBeenCalledTimes(1))
     const oldSignal = api.mock.calls[0][1].signal

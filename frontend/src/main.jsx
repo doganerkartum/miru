@@ -7,6 +7,7 @@ import { I18nProvider } from './i18n'
 import './styles.css'
 import './watchtrack-ui.css'
 import './experience.css'
+import './readability.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

@@ -26,10 +26,31 @@ export const getLibrary = (params = '') => api(`/library${params}`)
 export const getRandomLibrary = (params = '') => api(`/library/random${params}`)
 export const getHistory = (params = '') => api(`/history${params}`)
 export const getHistoryCalendar = (params = '') => api(`/history/calendar${params}`)
-export const getMedia = (id) => api(`/library/${id}`)
+const syncRequests = new Map()
+export function syncEpisodes(id) {
+  const key = String(id)
+  if (!syncRequests.has(key)) {
+    syncRequests.set(key, api(`/library/${key}/sync-episodes`, { method: 'POST' })
+      .catch(() => null)
+      .finally(() => syncRequests.delete(key)))
+  }
+  return syncRequests.get(key)
+}
+
+export async function getMedia(id) {
+  const data = await api(`/library/${id}`)
+  if (data.media_type === 'movie') return data
+  const count = data.seasons.reduce((sum, season) => sum + season.episodes.length, 0)
+  const regular = data.seasons.filter(season => season.season_number > 0)
+  if (!count || count < data.total_episodes || regular.length < data.total_seasons || regular.some(s => !s.episodes.length)) {
+    const result = await syncEpisodes(id)
+    if (result?.added) return api(`/library/${id}`)
+  }
+  return data
+}
 export const updateMedia = (id, body) => api(`/library/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
 export const removeMedia = (id) => api(`/library/${id}`, { method: 'DELETE' })
 export const updateEpisode = (id, body) => api(`/episodes/${id}/progress`, { method: 'PATCH', body: JSON.stringify(body) })
 export const bulkEpisodes = (id, body) => api(`/library/${id}/episodes/bulk`, { method: 'POST', body: JSON.stringify(body) })
-export const searchMedia = (query, type) => api(`/search?q=${encodeURIComponent(query)}&type=${type}`)
+export const searchMedia = (query, type, { filters = '', ...options } = {}) => api(`/search?q=${encodeURIComponent(query)}&type=${type}${filters}`, options)
 export const addMedia = (body) => api('/library', { method: 'POST', body: JSON.stringify(body) })

@@ -55,12 +55,14 @@ describe('Watchlist random picker', () => {
 
   afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-  it('removes a title from the status menu after confirmation and refreshes the count', async () => {
+  it('removes a title without browser confirmation and refreshes the count', async () => {
     renderLibrary()
     const select = await screen.findByRole('combobox', { name: 'Dune durumunu değiştir' })
     getLibrary.mockResolvedValue({ ...library, items: [dark], total: 1 })
     fireEvent.change(select, { target: { value: '__remove__' } })
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('Dune'))
+    expect(window.confirm).not.toHaveBeenCalled()
+    expect(removeMedia).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Şimdi kaldır' }))
     await waitFor(() => expect(removeMedia).toHaveBeenCalledExactlyOnceWith(1))
     expect(updateMedia).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Dune' })).not.toBeInTheDocument())
@@ -68,12 +70,22 @@ describe('Watchlist random picker', () => {
   })
 
   it('keeps the title and restores the status when removal is cancelled', async () => {
-    window.confirm.mockReturnValue(false)
     renderLibrary()
     const select = await screen.findByRole('combobox', { name: 'Dune durumunu değiştir' })
     fireEvent.change(select, { target: { value: '__remove__' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Geri al' }))
     await waitFor(() => expect(select).not.toBeDisabled())
     expect(select).toHaveValue('watchlist')
+    expect(removeMedia).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Dune' })).toBeInTheDocument()
+  })
+
+  it('undoes a queued removal without deleting watch history', async () => {
+    renderLibrary()
+    const select = await screen.findByRole('combobox', { name: 'Dune durumunu değiştir' })
+    fireEvent.change(select, { target: { value: '__remove__' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Geri al' }))
+    await waitFor(() => expect(select).not.toBeDisabled())
     expect(removeMedia).not.toHaveBeenCalled()
     expect(screen.getByRole('heading', { name: 'Dune' })).toBeInTheDocument()
   })
@@ -83,6 +95,7 @@ describe('Watchlist random picker', () => {
     renderLibrary()
     const select = await screen.findByRole('combobox', { name: 'Dune durumunu değiştir' })
     fireEvent.change(select, { target: { value: '__remove__' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Şimdi kaldır' }))
     expect(await screen.findByText('Removal failed')).toBeInTheDocument()
     expect(select).toHaveValue('watchlist')
     expect(select).not.toBeDisabled()
@@ -95,6 +108,15 @@ describe('Watchlist random picker', () => {
     renderLibrary()
     await screen.findByRole('combobox', { name: 'Change status for Dark' })
     expect(screen.getAllByRole('option', { name: 'Remove from library' })).toHaveLength(2)
+  })
+
+  it('shares library year filters with the random picker', async () => {
+    renderLibrary()
+    fireEvent.click(screen.getByRole('button', { name: 'Filtreler' }))
+    fireEvent.change(screen.getByLabelText('Başlangıç yılı (dahil)'), { target: { value: '2018' } })
+    await waitFor(() => expect(getLibrary).toHaveBeenLastCalledWith(expect.stringContaining('since=2018')))
+    fireEvent.click(screen.getByRole('button', { name: 'Ne izlesem?' }))
+    await waitFor(() => expect(getRandomLibrary).toHaveBeenCalledWith('?status=watchlist&since=2018'))
   })
 
   it('picks from the active type filter and can reroll without repeating', async () => {

@@ -8,6 +8,7 @@ import { useToast } from '../components/Toast'
 import { formatDate } from '../constants'
 import { useI18n } from '../i18n'
 import { Link } from '../router'
+import { useReleases } from '../useReleases'
 
 function episodeLabel(episode, short) {
   return `S${String(episode.season_number).padStart(2, '0')} · ${short}${String(episode.episode_number).padStart(2, '0')}`
@@ -46,6 +47,8 @@ export default function Dashboard() {
     return () => { request.current++; document.removeEventListener('visibilitychange', refresh) }
   }, [load])
 
+  const { data: schedule } = useReleases(data?.activity.today, 45, Boolean(data?.live_releases))
+  const upcoming = schedule?.items.slice(0, 4) ?? data?.upcoming
   const featured = data?.current || []
   const index = active % (featured.length || 1)
   const selected = featured[index]
@@ -152,8 +155,21 @@ export default function Dashboard() {
 
       <section className="home-calendar">
         <div className="home-section-heading"><div><span className="home-kicker"><CalendarDays size={14} /> {t('home.onCalendar')}</span><h2>{t('dashboard.upcoming')}</h2></div><Link to="/upcoming" aria-label={t('nav.upcoming')}><ArrowRight size={19} /></Link></div>
-        <div className="home-calendar-list">{data.upcoming.map((item) => <Link key={`${item.media_id}-${item.season_number}-${item.episode_number}`} to={`/library/${item.media_id}`}><div className="release-date"><small>{formatDate(item.air_date, { month: 'short' }, locale)}</small><strong>{formatDate(item.air_date, { day: '2-digit' }, locale)}</strong></div><div><h3>{item.title}</h3><span>{episodeLabel(item, t('common.episodeShort'))} · {typeLabels[item.media_type]}</span></div><ChevronRight size={17} /></Link>)}</div>
-        {!data.upcoming.length && <div className="home-empty"><CalendarDays size={28} /><p>{t('home.calendarEmpty')}</p></div>}
+        <div className="home-calendar-list">{upcoming.map((item) => (
+          <Link key={`${item.media_id}-${item.season_number}-${item.episode_number}`} to={`/library/${item.media_id}`}>
+            <div className="release-date">
+              <small>{formatDate(item.air_date, { month: 'short' }, locale)}</small>
+              <strong>{formatDate(item.air_date, { day: '2-digit' }, locale)}</strong>
+            </div>
+            <Poster className="release-poster" src={item.poster_url} alt="" />
+            <div className="release-copy">
+              <h3 title={item.title}>{item.title}</h3>
+              <span>{episodeLabel(item, t('common.episodeShort'))} · {typeLabels[item.media_type]}</span>
+            </div>
+            <ChevronRight size={17} />
+          </Link>
+        ))}</div>
+        {!upcoming.length && <div className="home-empty"><CalendarDays size={28} /><p>{t(schedule?.refreshing ? 'upcoming.sync' : 'home.calendarEmpty')}</p></div>}
       </section>
     </div>
     <footer className="home-footer"><span>WatchTrack <i>/</i> {t('home.libraryNote')}</span><span>{number(data.stats.library_size)} {t('common.production')}</span></footer>

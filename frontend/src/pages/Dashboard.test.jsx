@@ -30,6 +30,15 @@ describe('Personal dashboard', () => {
     updateMedia.mockReset().mockResolvedValue({})
   })
 
+  it('shows the poster inside each upcoming episode link', async () => {
+    api.mockResolvedValue({ ...response, upcoming: [{ media_id: 8, title: 'Firefly Wedding',
+      poster_url: '/poster.jpg', media_type: 'anime', air_date: '2026-12-18', season_number: 1, episode_number: 11 }] })
+    renderHome()
+    const link = await screen.findByRole('link', { name: /Firefly Wedding/ })
+    expect(link).toHaveAttribute('href', '/library/8')
+    expect(link.querySelector('img')).toHaveAttribute('src', '/poster.jpg')
+  })
+
   it('renders real progress, activity deep links, and empty upcoming state', async () => {
     renderHome()
     expect(await screen.findByRole('heading', { name: 'Kaldığın yerden.' })).toBeInTheDocument()
@@ -44,7 +53,9 @@ describe('Personal dashboard', () => {
     renderHome()
     const button = await screen.findByRole('button', { name: 'Bölümü izledim' })
     fireEvent.click(button); fireEvent.click(button)
-    expect(updateEpisode).toHaveBeenCalledExactlyOnceWith(9, { watched: true })
+    expect(screen.queryByRole('button', { name: 'Şimdi kaldır' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Geri al' })).not.toBeInTheDocument()
+    await waitFor(() => expect(updateEpisode).toHaveBeenCalledExactlyOnceWith(9, { watched: true }))
     expect(button).toBeDisabled()
     expect(screen.getByRole('button', { name: /Dark: S1 B3/ })).toBeDisabled()
     expect(screen.getByRole('button', { name: /Dark favorilere/ })).toBeDisabled()

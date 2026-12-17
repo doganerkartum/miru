@@ -1,0 +1,43 @@
+.discover-result-card { position: relative; }
+.preview-trigger { position: absolute; inset: 0; background: transparent; border: 0; cursor: pointer; border-radius: inherit; }
+.preview-trigger:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -3px; }
+.discover-result-actions { position: relative; }
+body:has(.discover-preview[open]) { overflow: hidden; }
+dialog.discover-preview {
+  margin: auto; padding: 0; width: min(810px, 94vw); max-height: 90dvh;
+  background: var(--surface); color: var(--text); border-radius: 22px;
+  border: 1px solid var(--color-rule); overscroll-behavior: contain;
+  box-shadow: 0 16px 70px #0007; text-align: left;
+}
+.discover-preview::backdrop { background: #07070bd6; backdrop-filter: blur(6px); }
+.preview-body { --pad: clamp(18px, 4vw, 34px); min-height: 140px; }
+.preview-body > p { padding: 56px var(--pad); }
+.preview-close {
+  position: sticky; float: right; top: 14px; margin: 14px 14px -54px 0; z-index: 3;
+  display: grid; place-items: center; width: 40px; height: 40px;
+  color: white; background: #121218dc; border-radius: 50%; border: 1px solid #fff4;
+}
+.preview-body header {
+  background: #171721 center 35% / cover; color: white; padding: 70px var(--pad) 24px;
+  min-height: clamp(200px, 34vw, 320px); display: flex; flex-direction: column; justify-content: flex-end;
+}
+.preview-body header span { margin-left: 12px; color: #ffce58; }
+.preview-body h2 { font-size: clamp(26px, 4vw, 42px); margin: 8px 0 0; line-height: 1.1; color: white; }
+.preview-content { padding: 22px var(--pad) 32px; }
+.preview-content > strong { color: var(--color-accent); }
+.preview-content p { line-height: 1.65; margin: 12px 0; }
+.preview-content .discover-result-actions { display: flex; flex-wrap: wrap; padding: 10px 0; align-items: center; }
+.preview-content .discover-result-actions > * { flex: 1 1 200px; min-width: 0; }
+.preview-content h3 { margin: 20px 0 14px; font-size: 20px; }
+.preview-cast { display: flex; gap: 16px; overflow-x: auto; padding-bottom: 12px; }
+.preview-cast > div { flex: 0 0 106px; font-size: 14px; }
+.preview-cast :is(img, svg) { display: block; width: 106px; height: 138px; object-fit: cover; border-radius: 12px; margin-bottom: 9px; }
+.preview-cast svg { background: var(--color-rule); padding: 28px; }
+.preview-content small { display: block; margin-top: 5px; font-size: 13px; color: var(--color-ink-2); }
+.preview-season { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.preview-season select { background: var(--surface); color: var(--text); border: 1px solid var(--color-rule); padding: 8px; border-radius: 10px; }
+.preview-episode { border-top: 1px solid var(--color-rule); }
+.preview-episode summary { cursor: pointer; display: flex; align-items: center; gap: 14px; padding: 14px 0; }
+.preview-episode summary::after { content: '+'; color: var(--color-accent); margin-left: auto; font-size: 20px; }
+.preview-episode[open] summary::after { content: '−'; }
+.preview-episode img { width: 24%; aspect-ratio: 16/9; object-fit: cover; border-radius: 10px; }

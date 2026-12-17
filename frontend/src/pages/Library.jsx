@@ -1,12 +1,18 @@
 import { ArrowRight, Film, Grid3X3, LoaderCircle, RefreshCw, Search, Shuffle, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from '../router'
-import { getLibrary, getRandomLibrary, removeMedia, updateMedia } from '../api'
+import { getLibrary, getRandomLibrary, removeMedia, updateMedia, syncEpisodes } from '../api'
 import MediaCard from '../components/MediaCard'
 import Poster from '../components/Poster'
 import { ErrorState, Loading } from '../components/Loading'
 import { useToast } from '../components/Toast'
 import { useI18n } from '../i18n'
+import './DiscoverFilters.css'
+
+const currentYear = new Date().getFullYear()
+const years = Array.from({ length: currentYear + 5 - 1887 }, (_, index) => currentYear + 5 - index)
+const genres = ['action', 'adventure', 'animation', 'comedy', 'crime', 'documentary', 'drama', 'family', 'fantasy', 'horror', 'mystery', 'romance', 'scifi', 'thriller']
+const filterKeys = ['genre', 'year', 'since', 'rating', 'sort']
 
 const PAGE_STATUSES = new Set(['favorites', 'current', 'watchlist', 'completed', 'dropped'])
 
@@ -35,6 +41,19 @@ export default function Library() {
     empty: t(`library.${status}.empty`),
   }
   const type = searchParams.get('type') || 'all'
+  const [expanded, setExpanded] = useState(false)
+  const active = filterKeys.filter(key => searchParams.get(key))
+  const filters = new URLSearchParams(active.map(key => [key, searchParams.get(key)])).toString()
+  const updateFilter = (key, value) => {
+    const next = new URLSearchParams(searchParams)
+    if (!key) filterKeys.forEach(k => next.delete(k))
+    else {
+      if (value && key === 'since') next.delete('year')
+      if (value && key === 'year') next.delete('since')
+      value ? next.set(key, value) : next.delete(key)
+    }
+    setSearchParams(next)
+  }
   const toast = useToast()
 
   const load = useCallback(async (page = 1, append = false) => {
@@ -46,11 +65,21 @@ export default function Library() {
       status === 'favorites' ? params.set('favorite', 'true') : params.set('status', status)
       if (type !== 'all') params.set('type', type)
       if (query.trim()) params.set('q', query.trim())
-      const result = await getLibrary(`?${params}`)
+      const result = await getLibrary(`?${params}${filters ? '&' + filters : ''}`)
       if (activeRequest !== requestId.current) return
       setData((previous) => append && previous
         ? { ...result, items: [...previous.items, ...result.items] }
         : result)
+      for (const item of result.items) {
+        if (item.media_type === 'movie' || item.total_episodes !== 0) continue
+        syncEpisodes(item.id).then(sync => {
+          if (!sync?.added) return
+          setData(previous => previous && ({ ...previous, items: previous.items.map(row =>
+            row.id === item.id && !row.total_episodes
+              ? { ...row, total_episodes: sync.total_episodes, total_seasons: sync.total_seasons, progress_percent: 0 }
+              : row) }))
+        })
+      }
     } catch (err) {
       if (activeRequest === requestId.current) setError(err.message)
     } finally {
@@ -59,7 +88,7 @@ export default function Library() {
         setLoadingMore(false)
       }
     }
-  }, [status, type, query])
+  }, [status, type, query, filters])
   const latestLoad = useRef(load)
   latestLoad.current = load
 
@@ -68,7 +97,7 @@ export default function Library() {
     return () => { clearTimeout(id); requestId.current++ }
   }, [load])
   useEffect(() => setData(null), [status, type])
-  useEffect(() => setRandomPick(null), [status, type, query])
+  useEffect(() => setRandomPick(null), [status, type, query, filters])
   useEffect(() => {
     if (!randomPick) return undefined
     const previousOverflow = document.body.style.overflow
@@ -104,7 +133,7 @@ export default function Library() {
   }
 
   const removeFromList = async (item) => {
-    if (!window.confirm(t('library.removeConfirm', { title: item.title }))) return
+    if (!await toast.defer(item.title)) return
     try {
       await removeMedia(item.id)
       setData((previous) => previous ? {
@@ -124,7 +153,7 @@ export default function Library() {
       if (type !== 'all') params.set('type', type)
       if (query.trim()) params.set('q', query.trim())
       if (randomPick?.id) params.set('exclude_id', String(randomPick.id))
-      setRandomPick(await getRandomLibrary(`?${params}`))
+      setRandomPick(await getRandomLibrary(`?${params}${filters ? '&' + filters : ''}`))
     } catch (err) { toast(err.message, 'error') }
     finally { setPicking(false) }
   }
@@ -144,8 +173,29 @@ export default function Library() {
       </div>
 
       <div className="filter-panel library-filters">
-        <div className="search-field"><Search size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('library.search', { title: config.title })} aria-label={t('library.search', { title: config.title })} /></div>
+        <div className="library-filter-head">
+          <div className="search-field"><Search size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('library.search', { title: config.title })} aria-label={t('library.search', { title: config.title })} /></div>
+          <button className={`button ${active.length ? 'primary' : 'secondary'}`} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            <SlidersHorizontal size={17} />{t('filter.open')}{active.length ? ' · ' + active.length : ''}
+          </button>
+        </div>
         <div className="filter-row"><span><SlidersHorizontal size={16} /> {t('library.type')}</span><div className="filter-chips"><button className={type === 'all' ? 'active' : ''} onClick={() => setType('all')}>{t('common.all')}</button>{Object.entries(typeLabels).map(([key, label]) => <button className={type === key ? 'active' : ''} onClick={() => setType(key)} key={key}>{label}</button>)}</div></div>
+        {expanded && <div className="discover-filters">
+          {Object.entries({
+            since: years.filter(y => y <= currentYear).map(y => [y, y]),
+            genre: genres.map(g => [g, t('filter.' + g)]),
+            year: years.map(y => [y, y]),
+            rating: [5, 6, 7, 8, 9].map(n => [n, n + '+']),
+            sort: [['newest', t('filter.newest')], ['oldest', t('filter.oldest')], ['rating', t('filter.highest')],
+              ['personal', t('filter.personal')], ['title', 'A–Z'], ['reverse', 'Z–A']],
+          }).map(([key, options]) => <label key={key}>{t('filter.' + (key === 'since' ? 'after' : key === 'rating' ? 'catalogRating' : key))}
+            <select value={searchParams.get(key) || ''} onChange={event => updateFilter(key, event.target.value)}>
+              <option value="">{t(key === 'sort' ? 'filter.default' : 'common.all')}</option>
+              {options.map(([value, name]) => <option value={value} key={value}>{name}</option>)}
+            </select>
+          </label>)}
+          <button type="button" disabled={!active.length} onClick={() => updateFilter()}><X size={15} />{t('filter.reset')}</button>
+        </div>}
       </div>
 
       {error ? <ErrorState message={error} retry={() => load(1)} /> : loading && !data ? <Loading /> : data?.items.length ? (
@@ -155,7 +205,9 @@ export default function Library() {
           {data.has_more && <div className="load-more-wrap"><button className="button secondary load-more-button" disabled={loadingMore} onClick={() => load(data.page + 1, true)}>{loadingMore ? t('library.loadingMore') : t('library.loadMore', { shown: data.items.length, total: data.total })}</button></div>}
         </>
       ) : (
-        <div className="empty-state"><div className="empty-icon"><Film /></div><h3>{config.empty}</h3><p>{t('library.emptyHint')}</p></div>
+        <div className="empty-state"><div className="empty-icon"><Film /></div><h3>{active.length ? t('discover.notFound') : config.empty}</h3>
+          {active.length ? <button className="button secondary" onClick={() => updateFilter()}>{t('filter.reset')}</button> : <p>{t('library.emptyHint')}</p>}
+        </div>
       )}
       {randomPick && <WatchlistPicker item={randomPick} typeLabel={typeLabels[randomPick.media_type]} picking={picking} onAgain={pickRandom} onClose={() => setRandomPick(null)} t={t} />}
     </div>

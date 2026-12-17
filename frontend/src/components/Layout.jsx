@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from '../router'
 import { useI18n } from '../i18n'
 import QuickSearch from './QuickSearch'
+import AppearanceSettings from './AppearanceSettings'
 
 const NAV = [
   { to: '/', labelKey: 'nav.home', icon: LayoutDashboard, end: true },
@@ -57,10 +58,11 @@ export default function Layout({ children }) {
     <div className="app-shell">
       <a className="skip-link" href="#watchtrack-main">{t('quick.skip')}</a>
       <aside className={`sidebar ${mobileOpen ? 'open' : ''}`}>
-        <div className="brand"><span className="brand-mark"><PlayBrand /></span><div><strong>WatchTrack</strong><small>{t('brand.subtitle')}</small></div></div>
+        <div className="brand"><span className="brand-mark"><PlayBrand /></span><div><strong>WatchTrack</strong></div></div>
         <button className="sidebar-search" onClick={() => setSearchOpen(true)} aria-label={t('quick.open')}><Search size={16} /><span>{t('quick.open')}</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
         <nav>{renderNav(NAV)}</nav>
         <div className="sidebar-bottom">
+          <AppearanceSettings theme={theme} />
           <button className="language-button" onClick={toggleLanguage} aria-label={t('language.switch')}>
             <Languages size={18} /><span>Türkçe / English</span><strong>{language.toUpperCase()}</strong>
           </button>
