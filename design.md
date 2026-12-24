@@ -1,6 +1,6 @@
-# Design — WatchTrack
+# Design — Miru
 
-A shared visual system for WatchTrack. The interface keeps its warm black-and-orange
+A shared visual system for Miru. The interface keeps its warm black-and-orange
 identity, with softer surfaces and a personal, cinema-led home. Existing library,
 history, discovery, and progress workflows remain accessible through the same routes.
 
@@ -25,8 +25,8 @@ dashboard.
 
 ## Typography
 
-- Display and body: Archivo, variable weights 400–800, upright only.
-- Navigation and readable card copy: DM Sans; poster titles: Sora.
+- Display and body: Nunito, variable weights 200–1000, upright only.
+- Navigation and cards: Nunito; Miru wordmark: Permanent Marker.
 - IBM Plex Mono remains an accent for legacy editorial labels, not status text.
 - Display tracking is tight; home metadata is normally 12–14 px, with 16 px card titles.
 
@@ -53,8 +53,8 @@ sections use rules to create rhythm instead of repeated floating containers.
 
 ## What every page shares
 
-- Left navigation, quick search, and the WatchTrack wordmark.
-- Archivo headings and readable sans-serif interface copy.
+- Left navigation, quick search, and the Miru wordmark.
+- Nunito headings and readable sans-serif interface copy.
 - Signal-orange accent occupying less than five percent of a viewport.
 - Warm surfaces, thin rules, and a consistent rounded interaction language.
 

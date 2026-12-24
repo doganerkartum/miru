@@ -1,6 +1,6 @@
-# WatchTrack
+# Miru
 
-WatchTrack is a full-stack personal media tracker for organizing movies, TV shows, and anime, recording episode progress, and reviewing watching habits in one place.
+Miru is a full-stack personal media tracker for organizing movies, TV shows, and anime, recording episode progress, and reviewing watching habits in one place.
 
 The application currently runs as a single-user system. User-owned data is stored through dedicated relationships, so authentication and multi-user support can be added later without redesigning the core data model.
 
@@ -296,7 +296,7 @@ python -m flask --app run.py init-db --no-seed
 
 ## Importing TV Time data
 
-A TV Time GDPR export ZIP can be imported directly into WatchTrack:
+A TV Time GDPR export ZIP can be imported directly into Miru:
 
 ```powershell
 cd backend
@@ -392,7 +392,7 @@ watchtrack/
 |   |   |-- i18n.jsx                Turkish and English translations
 |   |   |-- router.jsx              Client-side routing
 |   |   |-- styles.css              Base layout styles
-|   |   `-- watchtrack-ui.css       WatchTrack visual design system
+|   |   `-- watchtrack-ui.css       Miru visual design system
 |   |-- .env.example                Frontend environment template
 |   |-- package.json                Frontend scripts and dependencies
 |   `-- vite.config.js              Vite, proxy, and test configuration
