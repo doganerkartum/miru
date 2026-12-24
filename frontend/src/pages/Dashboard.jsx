@@ -172,6 +172,6 @@ export default function Dashboard() {
         {!upcoming.length && <div className="home-empty"><CalendarDays size={28} /><p>{t(schedule?.refreshing ? 'upcoming.sync' : 'home.calendarEmpty')}</p></div>}
       </section>
     </div>
-    <footer className="home-footer"><span>WatchTrack <i>/</i> {t('home.libraryNote')}</span><span>{number(data.stats.library_size)} {t('common.production')}</span></footer>
+    <footer className="home-footer"><span>Miru <i>/</i> {t('home.libraryNote')}</span><span>{number(data.stats.library_size)} {t('common.production')}</span></footer>
   </div>
 }

@@ -58,7 +58,7 @@ export default function Layout({ children }) {
     <div className="app-shell">
       <a className="skip-link" href="#watchtrack-main">{t('quick.skip')}</a>
       <aside className={`sidebar ${mobileOpen ? 'open' : ''}`}>
-        <div className="brand"><span className="brand-mark"><PlayBrand /></span><div><strong>WatchTrack</strong></div></div>
+        <div className="brand"><span className="brand-mark"><PlayBrand /></span><div><strong>Miru</strong></div></div>
         <button className="sidebar-search" onClick={() => setSearchOpen(true)} aria-label={t('quick.open')}><Search size={16} /><span>{t('quick.open')}</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
         <nav>{renderNav(NAV)}</nav>
         <div className="sidebar-bottom">
@@ -77,7 +77,7 @@ export default function Layout({ children }) {
       <main className="main-content" id="watchtrack-main" tabIndex={-1}>
         <header className="mobile-header">
           <button onClick={() => setMobileOpen(!mobileOpen)} aria-label={t('menu.open')}>{mobileOpen ? <X /> : <Menu />}</button>
-          <div className="mobile-brand"><PlayBrand /> WatchTrack</div>
+          <div className="mobile-brand"><PlayBrand /> <strong>Miru</strong></div>
           <button onClick={() => setSearchOpen(true)} aria-label={t('quick.open')}><Search /></button>
         </header>
         {children}

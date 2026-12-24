@@ -51,7 +51,7 @@ def import_tvtime_archive(archive_path, enrich=True, progress_callback=None):
 
     series_groups = _group_series(series_rows)
     session = requests.Session()
-    session.headers.update({"User-Agent": "WatchTrack/1.0 (personal TV Time import)"})
+    session.headers.update({"User-Agent": "Miru/1.0 (personal TV Time import)"})
     total = len(series_groups)
     for index, (title, group) in enumerate(sorted(series_groups.items()), start=1):
         enriched = None

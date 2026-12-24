@@ -65,7 +65,7 @@ def _entry_or_404(media_id):
 
 @api_bp.get("/health")
 def health():
-    return jsonify({"status": "ok", "app": "WatchTrack"})
+    return jsonify({"status": "ok", "app": "Miru"})
 
 
 @api_bp.get("/meta")

@@ -19,7 +19,7 @@ describe('Global command search', () => {
 
   it('keeps the wordmark without the personal-library subtitle in either language', () => {
     const { container } = renderSearch()
-    expect(container.querySelector('.brand')).toHaveTextContent('WatchTrack')
+    expect(container.querySelector('.brand')).toHaveTextContent('Miru')
     expect(container.querySelector('.brand small')).not.toBeInTheDocument()
     expect(screen.queryByText('kişisel arşiv')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Switch to English' }))

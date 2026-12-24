@@ -18,5 +18,5 @@ npm install
 if ($LASTEXITCODE -ne 0) { throw "Frontend bağımlılıkları kurulamadı." }
 if (-not (Test-Path ".env")) { Copy-Item ".env.example" ".env" }
 
-Write-Host "WatchTrack kurulumu tamamlandı." -ForegroundColor Green
+Write-Host "Miru kurulumu tamamlandı." -ForegroundColor Green
 Write-Host "Çalıştırmak için: .\start.ps1"
