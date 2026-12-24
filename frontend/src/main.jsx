@@ -10,6 +10,7 @@ import './styles.css'
 import './watchtrack-ui.css'
 import './experience.css'
 import './readability.css'
+import './miru.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

@@ -1,0 +1,97 @@
+/* Keep the paint behind the whole page, including sticky and floating controls. */
+.app-shell {
+  isolation: isolate;
+  --paint-strength: .7;
+  --spray: color-mix(in oklch, var(--color-accent) 72%, #a879ff);
+  --mist: color-mix(in oklch, var(--color-accent) 75%, #36e9cc);
+  background:
+    radial-gradient(ellipse at 98% 0%, color-mix(in srgb, var(--spray) 17%, transparent), transparent 46%),
+    radial-gradient(ellipse at 0% 100%, color-mix(in srgb, var(--mist) 14%, transparent), transparent 38%),
+    radial-gradient(ellipse at 8% 0%, var(--color-accent-soft), transparent 34%);
+  background-attachment: fixed;
+}
+[data-theme='light'] .app-shell { --paint-strength: .47; }
+.app-shell::before, .app-shell::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--paint-strength);
+  /* Tint the paint, not the empty space around it. */
+  background:
+    linear-gradient(145deg,
+      color-mix(in srgb, var(--mist) 60%, transparent),
+      color-mix(in srgb, var(--color-accent) 70%, transparent) 48%,
+      color-mix(in srgb, var(--spray) 60%, transparent)),
+    url('./wall.svg') var(--art) no-repeat;
+  background-blend-mode: color;
+  mask: url('./wall.svg') var(--art) no-repeat, var(--fade);
+  mask-composite: intersect;
+}
+.app-shell::before {
+  --art: right -40px top -28px / clamp(340px, 36vw, 630px) auto;
+  --fade: linear-gradient(90deg, transparent 48%, #0004 72%, #000);
+}
+.app-shell::after {
+  --art: right -30px top -145px / clamp(520px, 39vw, 720px) auto;
+  transform: rotate(180deg);
+  --fade: linear-gradient(to left, #0008, #000b var(--sidebar), transparent calc(var(--sidebar) + 360px));
+}
+@media (min-width: 821px) {
+  .sidebar {
+    background: linear-gradient(90deg,
+      color-mix(in srgb, var(--color-paper-2) 85%, transparent),
+      color-mix(in srgb, var(--color-paper-2) 65%, transparent) 80%, transparent);
+    box-shadow: none;
+  }
+}
+.sidebar :is(.sidebar-search, .appearance-settings, .language-button, .theme-button),
+.sidebar .nav-item:not(.active) {
+  background-color: var(--color-paper-2);
+}
+.sidebar .nav-item:not(.active):hover {
+  background-color: var(--color-paper-3);
+}
+
+/* Nunito's rounded, heavier weights; reserve the marker lettering for Miru. */
+body { font-weight: 575; letter-spacing: 0; }
+.main-content h1, .main-content .detail-copy h1, .main-content .discover-hero h1 {
+  font-weight: 950;
+  letter-spacing: -.045em;
+  line-height: 1.06;
+}
+.main-content h2, .main-content .spotlight h2,
+.main-content .media-card-body h3, .main-content .discover-card-copy h3,
+.main-content .home-section-heading h2 {
+  font-weight: 850;
+  letter-spacing: -.025em;
+}
+.sidebar .nav-item, .bottom-nav .nav-item, .main-content .button,
+.main-content .eyebrow, .main-content .home-kicker { font-weight: 800; }
+.main-content :is(p, select, input, textarea, .progress-label),
+.sidebar :is(.sidebar-search, .theme-button, .language-button) { font-weight: 625; }
+
+.sidebar .brand {
+  background: radial-gradient(ellipse at 30% 43%, var(--color-accent-soft), transparent 66%);
+}
+.brand strong::after {
+  content: '';
+  position: absolute;
+  inset: auto -8% -4px -5%;
+  height: 8px;
+  background: linear-gradient(100deg, #ff579a, #a480ff 48%, var(--color-accent));
+  clip-path: polygon(0 60%, 38% 0, 100% 20%, 61% 46%, 85% 72%, 15% 100%, 29% 56%);
+}
+.sidebar .nav-item:not(.active) svg { color: var(--ink); }
+.sidebar .nav-item:nth-child(4n+1) { --ink: #ad91ff; }
+.sidebar .nav-item:nth-child(4n+2) { --ink: #ff78b6; }
+.sidebar .nav-item:nth-child(4n+3) { --ink: #4cdbcf; }
+.sidebar .nav-item:nth-child(4n) { --ink: #ffb659; }
+[data-theme='light'] .sidebar .nav-item:not(.active) svg {
+  color: color-mix(in srgb, var(--ink) 64%, black);
+}
+@media (max-width: 820px) {
+  .app-shell::before { --art: right -118px top / 340px auto; opacity: .3; }
+  .app-shell::after { display: none; }
+}
