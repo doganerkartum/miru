@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@90..110,400..800&family=Sora:wght@500;600;700&display=swap');
 
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V5
  * genre: editorial-modern-minimal · macrostructure: Index-first Workbench
@@ -6,11 +5,11 @@
  */
 
 :root {
-  --font-display: 'Archivo', sans-serif;
-  --font-body: 'Archivo', sans-serif;
+  --font-display: var(--font-body);
+  --font-body: 'Nunito Variable', system-ui, sans-serif;
   --font-mono: var(--font-card-copy);
-  --font-card-title: 'Sora', 'Manrope', sans-serif;
-  --font-card-copy: 'DM Sans', sans-serif;
+  --font-card-title: var(--font-body);
+  --font-card-copy: var(--font-body);
 
   --color-paper: oklch(15% 0.012 72);
   --color-paper-2: oklch(18.5% 0.012 72);
@@ -247,12 +246,6 @@ button,
   border-radius: var(--radius-action);
   background: var(--color-accent);
   color: var(--color-accent-ink);
-}
-
-.main-content {
-  background:
-    radial-gradient(circle at 92% 0%, var(--color-accent-soft), transparent min(38rem, 48vw)),
-    var(--color-paper);
 }
 
 .page {
